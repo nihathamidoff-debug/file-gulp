@@ -396,7 +396,7 @@ def _call_api(
                         f"[CONNECTION_TIMEOUT] Request timed out on '{target_model}' (attempt {attempt}/{MAX_RETRIES}): {exc}",
                         file=sys.stderr,
                     )
-                    if attempt < MAX_RETRIES:
+                    if attempt < 2:
                         time.sleep(delay)
                         delay *= 2
                         continue
@@ -614,6 +614,11 @@ def translate_chunks(
     total_api_calls = 0
     models_used: set = set()
 
+    # Per-document-run in-memory caches
+    chunk_cache: Dict[Tuple[str, str, str, Tuple], Tuple[str, List[Dict[str, Any]]]] = {}
+    footnote_cache: Dict[Tuple[str, str], str] = {}
+    cache_hits = 0
+
     def _accumulate_usage(usage: Dict[str, Any]) -> None:
         nonlocal total_prompt_tokens, total_candidates_tokens, total_api_calls
         total_api_calls += 1
@@ -675,6 +680,30 @@ def translate_chunks(
                     seen_ids.add(fn_id)
                     unique_footnotes.append(fn)
 
+        # Check per-run chunk cache
+        fn_signature = (
+            tuple((str(fn.get("footnote_id")), fn.get("text", "").strip()) for fn in unique_footnotes)
+            if (translate_footnotes and batch_footnotes and unique_footnotes)
+            else ()
+        )
+        chunk_cache_key = (model_name, text.strip(), context_prefix.strip(), fn_signature)
+
+        if chunk_cache_key in chunk_cache:
+            cached_body, cached_footnotes = chunk_cache[chunk_cache_key]
+            chunk["translated_text"] = cached_body
+            chunk["translated_footnotes"] = copy.deepcopy(cached_footnotes)
+            chunk["status"] = "success"
+            chunk["translation_error"] = None
+            chunk["usage"] = {
+                "prompt_tokens": 0,
+                "candidates_tokens": 0,
+                "model_used": model_name,
+                "cached": True,
+            }
+            translated_count += 1
+            cache_hits += 1
+            continue
+
         try:
             if translate_footnotes and batch_footnotes and unique_footnotes:
                 # Batch: body + footnotes in one API call
@@ -697,6 +726,13 @@ def translate_chunks(
                 "candidates_tokens": usage.get("candidates_tokens"),
                 "model_used": usage.get("model_used"),
             }
+
+            # Cache successful non-empty translations
+            if translated_body:
+                chunk_cache[chunk_cache_key] = (
+                    translated_body,
+                    copy.deepcopy(chunk.get("translated_footnotes", [])),
+                )
 
         except (TranslationRateLimitExceeded, ConnectionDroppedError, TranslationTimeoutError):
             raise
@@ -724,9 +760,22 @@ def translate_chunks(
                     continue
                 seen_ids_sep.add(fn_id)
 
+                fn_cache_key = (model_name, fn_text.strip())
+                if fn_cache_key in footnote_cache:
+                    fn_trans = footnote_cache[fn_cache_key]
+                    cache_hits += 1
+                    translated_footnotes.append({
+                        "footnote_id": fn_id,
+                        "text": fn_text,
+                        "translated_text": fn_trans,
+                    })
+                    continue
+
                 try:
                     fn_trans, fn_usage = _translate_footnote(client, model_name, fn_text)
                     _accumulate_usage(fn_usage)
+                    if fn_trans:
+                        footnote_cache[fn_cache_key] = fn_trans
                     translated_footnotes.append({
                         "footnote_id": fn_id,
                         "text": fn_text,
@@ -784,6 +833,7 @@ def translate_chunks(
         "failed_chunks": failed_count,
         "total_chunks": total_chunks,
         "footnotes_batched": batch_footnotes and translate_footnotes,
+        "cache_hits": cache_hits,
     }
 
     _print_translation_summary(api_usage_summary)

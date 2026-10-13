@@ -1,7 +1,7 @@
-"""Modern Animated Streamlit Web App for Academic Document Translation.
+"""Streamlit Web App for Academic Document Translation.
 
 Features:
-- Completely clean, modern, animated UI with minimal text and zero jargon.
+- Clean, professional UI with minimal styling.
 - Live elapsed timer and estimated duration calculated from document chunks.
 - Resilient rate-limiting and model fallback handling with polite user feedback.
 - Developer errors and full stack traces logged directly to terminal.
@@ -38,7 +38,7 @@ from src.exporter import export_to_docx
 def estimate_document_chunks(
     file_bytes: bytes,
     filename: str,
-    max_chars: int = 1500,
+    max_chars: int = 3000,
     overlap_chars: int = 100,
 ) -> Optional[int]:
     """Ingest and chunk document in memory to calculate exact chunk count."""
@@ -82,7 +82,7 @@ def process_document_pipeline(
     filename: str,
     api_key: Optional[str] = None,
     model_name: Optional[str] = None,
-    max_chars: int = 1500,
+    max_chars: int = 3000,
     overlap_chars: int = 100,
     export_mode: str = "translated_only",
     translate_footnotes: bool = True,
@@ -162,6 +162,7 @@ def process_document_pipeline(
                 api_key=api_key,
                 model=model_to_use,
                 translate_footnotes=translate_footnotes,
+                batch_footnotes=True,
                 progress_callback=progress_callback,
                 timeout_seconds=timeout_seconds,
             )
@@ -260,144 +261,49 @@ def process_document_pipeline(
     }
 
 
+# ---------------------------------------------------------------------------
+# Minimal CSS — clean typography, subtle accents, no animations
+# ---------------------------------------------------------------------------
+
 CUSTOM_CSS = """
 <style>
-/* Smooth Modern Animations */
-@keyframes floatGlow {
-    0% { box-shadow: 0 0 10px rgba(99, 102, 241, 0.2); transform: translateY(0px); }
-    50% { box-shadow: 0 0 25px rgba(99, 102, 241, 0.45); transform: translateY(-2px); }
-    100% { box-shadow: 0 0 10px rgba(99, 102, 241, 0.2); transform: translateY(0px); }
-}
-
-@keyframes pulseSpinner {
-    0% { transform: rotate(0deg); }
-    100% { transform: rotate(360deg); }
-}
-
-@keyframes fadeInUp {
-    from { opacity: 0; transform: translateY(14px); }
-    to { opacity: 1; transform: translateY(0); }
-}
-
-/* Hero Box */
-.hero-box {
-    text-align: center;
-    padding: 18px 10px 14px 10px;
-    animation: fadeInUp 0.5s ease-out;
-}
-
-.hero-title {
-    font-size: 2.2rem;
-    font-weight: 800;
-    background: linear-gradient(135deg, #6366f1 0%, #a855f7 50%, #ec4899 100%);
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
-    margin-bottom: 6px;
-    letter-spacing: -0.5px;
-}
-
-.subtitle-badge {
-    display: inline-block;
-    background: rgba(99, 102, 241, 0.1);
-    border: 1px solid rgba(99, 102, 241, 0.3);
-    color: #818cf8;
-    padding: 5px 16px;
-    border-radius: 20px;
-    font-size: 0.88rem;
-    font-weight: 600;
-    margin-top: 4px;
-    margin-bottom: 12px;
-}
-
-/* Glass Card */
-.glass-card {
-    background: rgba(255, 255, 255, 0.03);
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    border-radius: 14px;
-    padding: 16px 20px;
-    margin-bottom: 16px;
-    transition: all 0.3s ease;
-    animation: fadeInUp 0.4s ease-out;
-}
-
-.glass-card:hover {
-    border-color: rgba(99, 102, 241, 0.35);
-}
-
-/* Timer Badge */
-.timer-badge {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: rgba(99, 102, 241, 0.12);
-    border: 1px solid rgba(99, 102, 241, 0.3);
-    color: #c7d2fe;
-    padding: 10px 18px;
-    border-radius: 12px;
-    font-size: 0.95rem;
-    margin-top: 10px;
-    margin-bottom: 14px;
-    animation: floatGlow 3s infinite ease-in-out;
-}
-
-/* Processing Spinner Box */
-.processing-card {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 12px;
-    background: rgba(99, 102, 241, 0.08);
-    border: 1px solid rgba(99, 102, 241, 0.25);
-    border-radius: 12px;
-    padding: 16px;
-    color: #e0e7ff;
-    font-weight: 500;
-    margin-bottom: 14px;
-}
-
-.pulse-spinner {
-    width: 20px;
-    height: 20px;
-    border: 3px solid rgba(99, 102, 241, 0.3);
-    border-top: 3px solid #818cf8;
-    border-radius: 50%;
-    animation: pulseSpinner 0.8s linear infinite;
-}
-
-/* Primary Action Buttons */
+/* Clean button styling */
 div.stButton > button:first-child {
-    background: linear-gradient(135deg, #6366f1, #8b5cf6) !important;
+    background-color: #4f46e5 !important;
     color: white !important;
     border: none !important;
-    border-radius: 12px !important;
-    font-weight: 700 !important;
-    font-size: 1.05rem !important;
-    padding: 12px 28px !important;
-    transition: all 0.25s ease !important;
-    box-shadow: 0 4px 14px rgba(99, 102, 241, 0.35) !important;
+    border-radius: 8px !important;
+    font-weight: 600 !important;
+    font-size: 1rem !important;
+    padding: 10px 24px !important;
+    transition: background-color 0.2s ease !important;
 }
 
 div.stButton > button:first-child:hover {
-    transform: translateY(-2px) !important;
-    box-shadow: 0 8px 24px rgba(99, 102, 241, 0.55) !important;
+    background-color: #4338ca !important;
 }
 
-/* Download Button */
+/* Download button */
 div.stDownloadButton > button:first-child {
-    background: linear-gradient(135deg, #10b981, #059669) !important;
+    background-color: #059669 !important;
     color: white !important;
     border: none !important;
-    border-radius: 12px !important;
-    font-weight: 700 !important;
-    font-size: 1.05rem !important;
-    padding: 12px 28px !important;
-    box-shadow: 0 4px 14px rgba(16, 185, 129, 0.4) !important;
-    transition: all 0.25s ease !important;
+    border-radius: 8px !important;
+    font-weight: 600 !important;
+    font-size: 1rem !important;
+    padding: 10px 24px !important;
+    transition: background-color 0.2s ease !important;
 }
 
 div.stDownloadButton > button:first-child:hover {
-    transform: translateY(-2px) !important;
-    box-shadow: 0 8px 25px rgba(16, 185, 129, 0.6) !important;
+    background-color: #047857 !important;
+}
+
+/* Subtle file info styling */
+.file-info {
+    font-size: 0.9rem;
+    color: #9ca3af;
+    margin-bottom: 8px;
 }
 </style>
 """
@@ -406,78 +312,66 @@ div.stDownloadButton > button:first-child:hover {
 def main():
     st.set_page_config(
         page_title="Sənəd Tərcüməçisi",
-        page_icon="⚡",
+        page_icon="📄",
         layout="centered",
     )
 
     st.markdown(CUSTOM_CSS, unsafe_allow_html=True)
 
-    # Hero Header - Clean, no jargon
-    st.markdown(
-        """
-        <div class="hero-box">
-            <div class="hero-title">⚡ Sənəd Tərcüməçisi</div>
-            <div class="subtitle-badge">Akademik və Rəsmi Sənədlər</div>
-        </div>
-        """,
-        unsafe_allow_html=True,
+    # ── Header ──
+    st.title("📄 Sənəd Tərcüməçisi")
+    st.caption("Akademik və rəsmi sənədləri Azərbaycan dilinə tərcümə edin")
+
+    # ── API key ──
+    env_key = os.environ.get("GEMINI_API_KEY", "").strip()
+    if env_key:
+        api_key = env_key
+    else:
+        api_key = st.text_input(
+            "Gemini API açarı",
+            type="password",
+            help="Google AI Studio-dan əldə edə bilərsiniz.",
+        )
+
+    # ── File upload ──
+    st.divider()
+    uploaded_file = st.file_uploader(
+        "PDF və ya DOCX faylı yükləyin",
+        type=["pdf", "docx"],
     )
 
-    # API key check from .env
-    env_key = os.environ.get("GEMINI_API_KEY", "").strip()
-
-    # Sidebar: Clean & minimal, zero jargon
-    with st.sidebar:
-        st.subheader("⚙️ Tənzimləmələr")
-        if env_key:
-            st.success("✅ Tərcümə xidməti aktivdir")
-            api_key = env_key
-        else:
-            api_key = st.text_input("Giriş açarı", type="password")
-
+    # ── Settings (collapsed by default) ──
+    with st.expander("⚙️ Tənzimləmələr"):
         export_mode = st.radio(
             "İxrac formatı",
             options=["translated_only", "side_by_side"],
-            format_func=lambda m: "🇦🇿 Yalnız tərcümə" if m == "translated_only" else "⚖️ Orijinal və tərcümə",
+            format_func=lambda m: (
+                "Yalnız tərcümə" if m == "translated_only" else "Orijinal + tərcümə (yan-yana)"
+            ),
+            horizontal=True,
         )
-
-    # Upload Zone
-    uploaded_file = st.file_uploader(
-        "Sənədi bura əlavə edin (PDF və ya DOCX)",
-        type=["pdf", "docx"],
-        label_visibility="collapsed",
-    )
 
     if uploaded_file is not None:
         file_bytes = uploaded_file.getvalue()
         file_kb = len(file_bytes) / 1024.0
 
-        # Calculate chunk count and estimated duration
+        # Show file details and chunk estimate
         chunk_count = estimate_document_chunks(file_bytes, uploaded_file.name)
         est_text = format_expected_time(chunk_count) if chunk_count else "hesablanır..."
 
-        col_a, col_b = st.columns([3, 1])
-        with col_a:
-            st.markdown(f"📄 **{uploaded_file.name}**")
-        with col_b:
-            st.markdown(f"`{file_kb:.0f} KB`")
+        st.markdown(
+            f"<div class='file-info'>📎 <b>{uploaded_file.name}</b> · {file_kb:.0f} KB · ⏱ {est_text}</div>",
+            unsafe_allow_html=True,
+        )
 
-        if chunk_count:
-            st.markdown(
-                f"<div style='font-size:0.9rem; color:#a5b4fc; margin-bottom:12px;'>"
-                f"⏱️ <b>Təxmini müddət:</b> {est_text}</div>",
-                unsafe_allow_html=True,
-            )
-
-        if st.button("Tərcümə et ⚡", use_container_width=True):
+        # ── Translate button ──
+        if st.button("Tərcümə et", use_container_width=True):
             if not api_key:
-                st.error("Giriş açarı tapılmadı. Zəhmət olmasa `.env` faylını yoxlayın.")
+                st.error("API açarı tapılmadı. `.env` faylını yoxlayın və ya yuxarıda daxil edin.")
                 return
 
-            status_placeholder = st.empty()
             progress_bar = st.progress(0.0)
-            timer_placeholder = st.empty()
-
+            status_text = st.empty()
             start_time = time.time()
 
             def update_progress(current: int, total: int, msg: str):
@@ -486,17 +380,11 @@ def main():
                 elapsed = int(time.time() - start_time)
                 el_min = elapsed // 60
                 el_sec = elapsed % 60
-                timer_placeholder.markdown(
-                    f"<div class='timer-badge'>⏱️ Keçən vaxt: <b>{el_min:02d}:{el_sec:02d}</b> &nbsp;|&nbsp; "
-                    f"Təxmini: <b>{est_text}</b> &nbsp;|&nbsp; Hissə {current}/{total}</div>",
-                    unsafe_allow_html=True,
+                status_text.text(
+                    f"Hissə {current}/{total} · Keçən vaxt: {el_min:02d}:{el_sec:02d} · Təxmini: {est_text}"
                 )
 
-            with status_placeholder.container():
-                st.markdown(
-                    "<div class='processing-card'><div class='pulse-spinner'></div> Sənəd tərcümə olunur, zəhmət olmasa gözləyin...</div>",
-                    unsafe_allow_html=True,
-                )
+            status_text.text("Sənəd tərcümə olunur...")
 
             res = process_document_pipeline(
                 file_bytes=file_bytes,
@@ -507,9 +395,8 @@ def main():
                 timeout_seconds=600,
             )
 
-            status_placeholder.empty()
             progress_bar.empty()
-            timer_placeholder.empty()
+            status_text.empty()
 
             if not res["success"]:
                 st.error(res["error"])
@@ -519,25 +406,25 @@ def main():
             st.session_state["export_mode"] = export_mode
             st.rerun()
 
-    # Download & Quick Preview
+    # ── Results ──
     if "result" in st.session_state:
         res = st.session_state["result"]
         trans_doc = res.get("translated_doc") or {}
         total = trans_doc.get("chunk_count", 0)
         succ = trans_doc.get("translated_chunk_count", 0)
 
-        st.markdown("<hr style='margin: 18px 0; opacity: 0.1;'>", unsafe_allow_html=True)
-        st.success(f"🎉 Tərcümə tamamlandı ({succ}/{total} hissə)")
+        st.divider()
+        st.success(f"Tərcümə tamamlandı — {succ}/{total} hissə")
 
         st.download_button(
-            label="📥 DOCX Sənədi Yüklə",
+            label="📥 DOCX yüklə",
             data=res["docx_bytes"],
             file_name=res["output_filename"],
             mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
             use_container_width=True,
         )
 
-        with st.expander("👁️ Mətnə baxış"):
+        with st.expander("Mətnə baxış"):
             chunks = trans_doc.get("chunks", [])
             for c in chunks:
                 if st.session_state.get("export_mode") == "side_by_side":
