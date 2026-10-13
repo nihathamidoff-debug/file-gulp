@@ -557,3 +557,381 @@ def test_translate_progress_callback_invoked(multi_chunk_doc, monkeypatch):
     assert progress_events[0][0] == 1
     assert progress_events[-1][0] == 3
     assert progress_events[0][1] == 3
+
+
+def test_translate_chunks_accepts_batch_footnotes_argument(footnote_chunk_doc, monkeypatch):
+    """Regression test: verify translate_chunks accepts batch_footnotes keyword argument."""
+    from src import translator
+
+    monkeypatch.setenv("GEMINI_API_KEY", "fake-key")
+
+    mock_client = MagicMock()
+    mock_resp = MagicMock()
+    mock_resp.text = "Tərcümə edilmiş mətn\n\n---QEYD---\n[QEYD 1]: Tərcümə qeyd 1\n\n---QEYD---\n[QEYD 2]: Tərcümə qeyd 2"
+    mock_client.models.generate_content.return_value = mock_resp
+
+    with patch.object(translator, "_get_client", return_value=mock_client):
+        # Must not raise TypeError: unexpected keyword argument 'batch_footnotes'
+        result = translator.translate_chunks(footnote_chunk_doc, batch_footnotes=True)
+
+    assert result["success"] is True
+    chunk = result["chunks"][0]
+    assert chunk["status"] == "success"
+    assert len(chunk["translated_footnotes"]) == 2
+    assert chunk["translated_footnotes"][0]["translated_text"] == "Tərcümə qeyd 1"
+    assert chunk["translated_footnotes"][1]["translated_text"] == "Tərcümə qeyd 2"
+    assert result["api_usage"]["footnotes_batched"] is True
+
+
+def test_fallback_from_quota_exhausted_to_next_eligible_model(single_chunk_doc, monkeypatch):
+    """When a model hits quota/rate limits, it transitions to the next eligible model in FALLBACK_MODELS."""
+    from src import translator
+
+    monkeypatch.setenv("GEMINI_API_KEY", "fake-key")
+
+    attempted_models = []
+
+    def fake_generate(model, contents, config=None):
+        attempted_models.append(model)
+        if model in ("gemini-3.8-flash", "gemini-3.7-flash"):
+            raise Exception("429 ResourceExhausted: Quota limit reached for model")
+        r = MagicMock()
+        r.text = "Tərcümə uğurlu oldu."
+        r.usage_metadata = MagicMock(prompt_token_count=100, candidates_token_count=50, total_token_count=150)
+        return r
+
+    mock_client = MagicMock()
+    mock_client.models.generate_content.side_effect = fake_generate
+
+    with patch.object(translator, "_get_client", return_value=mock_client):
+        result = translator.translate_chunks(
+            single_chunk_doc,
+            model="gemini-3.8-flash",
+            fallback_models=["gemini-3.8-flash", "gemini-3.7-flash", "gemini-3.6-flash"],
+        )
+
+    assert result["success"] is True
+    assert result["chunks"][0]["status"] == "success"
+    assert result["chunks"][0]["translated_text"] == "Tərcümə uğurlu oldu."
+    assert result["chunks"][0]["model_used"] == "gemini-3.6-flash"
+    assert "gemini-3.8-flash" in attempted_models
+    assert "gemini-3.7-flash" in attempted_models
+    assert "gemini-3.6-flash" in attempted_models
+    assert result["api_usage"]["fallback_occurred"] is True
+    assert len(result["api_usage"]["fallback_events"]) == 2
+
+
+def test_per_model_request_limits_transitions_to_next_model(monkeypatch):
+    """Internal limit of max_requests_per_model transitions to next model once reached."""
+    from src import translator
+
+    monkeypatch.setenv("GEMINI_API_KEY", "fake-key")
+
+    doc = {
+        "success": True, "error": None, "source_file": "test.docx",
+        "source_format": "docx", "max_chars": 1500, "overlap_chars": 0,
+        "chunk_count": 3, "total_characters": 60,
+        "chunks": [
+            _make_chunk(1, "Text one"),
+            _make_chunk(2, "Text two"),
+            _make_chunk(3, "Text three"),
+        ],
+    }
+
+    models_called = []
+
+    def fake_generate(model, contents, config=None):
+        models_called.append(model)
+        r = MagicMock()
+        r.text = f"Tərcümə: {model}"
+        r.usage_metadata = MagicMock(prompt_token_count=50, candidates_token_count=20, total_token_count=70)
+        return r
+
+    mock_client = MagicMock()
+    mock_client.models.generate_content.side_effect = fake_generate
+
+    with patch.object(translator, "_get_client", return_value=mock_client):
+        # Limit to 2 requests per model
+        result = translator.translate_chunks(
+            doc,
+            model="gemini-3.8-flash",
+            fallback_models=["gemini-3.8-flash", "gemini-3.7-flash"],
+            max_requests_per_model=2,
+        )
+
+    assert result["success"] is True
+    # Chunks 1 & 2 should use gemini-3.8-flash (2 requests), chunk 3 should transition to gemini-3.7-flash
+    assert models_called == ["gemini-3.8-flash", "gemini-3.8-flash", "gemini-3.7-flash"]
+    assert result["chunks"][0]["model_used"] == "gemini-3.8-flash"
+    assert result["chunks"][1]["model_used"] == "gemini-3.8-flash"
+    assert result["chunks"][2]["model_used"] == "gemini-3.7-flash"
+    assert result["api_usage"]["requests_per_model"]["gemini-3.8-flash"] == 2
+    assert result["api_usage"]["requests_per_model"]["gemini-3.7-flash"] == 1
+
+
+def test_successful_chunks_not_repeated_during_fallback(monkeypatch):
+    """If chunk 1 succeeds on model A, and chunk 2 triggers fallback to model B, chunk 1 is not repeated."""
+    from src import translator
+
+    monkeypatch.setenv("GEMINI_API_KEY", "fake-key")
+
+    doc = {
+        "success": True, "error": None, "source_file": "test.docx",
+        "source_format": "docx", "max_chars": 1500, "overlap_chars": 0,
+        "chunk_count": 2, "total_characters": 40,
+        "chunks": [
+            _make_chunk(1, "Chunk 1 text"),
+            _make_chunk(2, "Chunk 2 text"),
+        ],
+    }
+
+    calls = []
+
+    def fake_generate(model, contents, config=None):
+        calls.append((model, contents))
+        if "Chunk 1 text" in contents:
+            r = MagicMock()
+            r.text = "Tərcümə 1"
+            return r
+        elif "Chunk 2 text" in contents:
+            if model == "gemini-3.8-flash":
+                raise Exception("429 Resource exhausted")
+            r = MagicMock()
+            r.text = "Tərcümə 2"
+            return r
+        raise RuntimeError("Unexpected contents")
+
+    mock_client = MagicMock()
+    mock_client.models.generate_content.side_effect = fake_generate
+
+    with patch.object(translator, "_get_client", return_value=mock_client):
+        result = translator.translate_chunks(
+            doc,
+            model="gemini-3.8-flash",
+            fallback_models=["gemini-3.8-flash", "gemini-3.7-flash"],
+        )
+
+    assert result["success"] is True
+    # Chunk 1 must be translated exactly once
+    chunk1_calls = [c for c in calls if "Chunk 1 text" in c[1]]
+    assert len(chunk1_calls) == 1
+    assert chunk1_calls[0][0] == "gemini-3.8-flash"
+    assert result["chunks"][0]["translated_text"] == "Tərcümə 1"
+    assert result["chunks"][1]["translated_text"] == "Tərcümə 2"
+
+
+def test_all_models_exhausted_preserves_completed_chunks_and_raises_clear_error(monkeypatch):
+    """When all models are exhausted, TranslationRateLimitExceeded preserves completed translations."""
+    from src import translator
+
+    monkeypatch.setenv("GEMINI_API_KEY", "fake-key")
+
+    doc = {
+        "success": True, "error": None, "source_file": "test.docx",
+        "source_format": "docx", "max_chars": 1500, "overlap_chars": 0,
+        "chunk_count": 2, "total_characters": 40,
+        "chunks": [
+            _make_chunk(1, "Successful chunk"),
+            _make_chunk(2, "Failed chunk"),
+        ],
+    }
+
+    def fake_generate(model, contents, config=None):
+        if "Successful chunk" in contents:
+            r = MagicMock()
+            r.text = "Uğurla tərcümə edilmiş hissə"
+            return r
+        # Chunk 2 fails across all models with 429
+        raise Exception("429 ResourceExhausted: Project quota exhausted")
+
+    mock_client = MagicMock()
+    mock_client.models.generate_content.side_effect = fake_generate
+
+    with patch.object(translator, "_get_client", return_value=mock_client):
+        with pytest.raises(translator.TranslationRateLimitExceeded) as exc_info:
+            translator.translate_chunks(
+                doc,
+                model="gemini-3.8-flash",
+                fallback_models=["gemini-3.8-flash", "gemini-3.7-flash"],
+            )
+
+    exc = exc_info.value
+    # Check that partial_result is preserved on the exception
+    assert exc.partial_result is not None
+    partial = exc.partial_result
+    assert partial["chunks"][0]["status"] == "success"
+    assert partial["chunks"][0]["translated_text"] == "Uğurla tərcümə edilmiş hissə"
+    assert partial["chunks"][1]["status"] == "failed"
+    assert partial["translated_chunk_count"] == 1
+    assert partial["failed_chunk_count"] == 1
+
+
+def test_auth_error_not_treated_as_quota_exhaustion(monkeypatch):
+    """Authentication / invalid API key error raises immediately without attempting fallback models."""
+    from src import translator
+
+    monkeypatch.setenv("GEMINI_API_KEY", "bad-key")
+
+    models_called = []
+
+    def fake_generate(model, contents, config=None):
+        models_called.append(model)
+        raise Exception("401 API_KEY_INVALID: User API key not valid")
+
+    mock_client = MagicMock()
+    mock_client.models.generate_content.side_effect = fake_generate
+
+    with pytest.raises(Exception, match="API_KEY_INVALID"):
+        translator._call_api(mock_client, "gemini-3.8-flash", "system", "text")
+
+    # Must NOT have fallen back to other models
+    assert models_called == ["gemini-3.8-flash"]
+
+
+def test_model_unavailable_404_transitions_safely(single_chunk_doc, monkeypatch):
+    """HTTP 404 / unsupported model marks model unavailable and transitions to next model."""
+    from src import translator
+
+    monkeypatch.setenv("GEMINI_API_KEY", "fake-key")
+
+    models_called = []
+
+    def fake_generate(model, contents, config=None):
+        models_called.append(model)
+        if model == "gemini-3.8-flash":
+            raise Exception("404 Not Found: models/gemini-3.8-flash is not found for API version")
+        r = MagicMock()
+        r.text = "Tərcümə tamamlandı."
+        return r
+
+    mock_client = MagicMock()
+    mock_client.models.generate_content.side_effect = fake_generate
+
+    with patch.object(translator, "_get_client", return_value=mock_client):
+        result = translator.translate_chunks(
+            single_chunk_doc,
+            model="gemini-3.8-flash",
+            fallback_models=["gemini-3.8-flash", "gemini-2.5-flash"],
+        )
+
+    assert result["success"] is True
+    assert result["chunks"][0]["model_used"] == "gemini-2.5-flash"
+    assert models_called == ["gemini-3.8-flash", "gemini-2.5-flash"]
+    assert result["api_usage"]["model_status"]["gemini-3.8-flash"] == "unavailable"
+
+
+def test_per_model_request_and_token_accounting(single_chunk_doc, monkeypatch):
+    """Usage summary correctly records requests_per_model, tokens_per_model, and final_models_by_chunk."""
+    from src import translator
+
+    monkeypatch.setenv("GEMINI_API_KEY", "fake-key")
+
+    def fake_generate(model, contents, config=None):
+        r = MagicMock()
+        r.text = "Azərbaycan mətni"
+        r.usage_metadata = MagicMock(prompt_token_count=120, candidates_token_count=60, total_token_count=180)
+        return r
+
+    mock_client = MagicMock()
+    mock_client.models.generate_content.side_effect = fake_generate
+
+    with patch.object(translator, "_get_client", return_value=mock_client):
+        result = translator.translate_chunks(single_chunk_doc, model="gemini-3.8-flash")
+
+    usage = result["api_usage"]
+    assert usage["total_api_calls"] == 1
+    assert usage["requests_per_model"]["gemini-3.8-flash"] == 1
+    assert usage["tokens_per_model"]["gemini-3.8-flash"]["prompt_tokens"] == 120
+    assert usage["tokens_per_model"]["gemini-3.8-flash"]["candidates_tokens"] == 60
+    assert usage["tokens_per_model"]["gemini-3.8-flash"]["total_tokens"] == 180
+    assert usage["final_models_by_chunk"][1] == "gemini-3.8-flash"
+
+
+def test_terminology_memory_and_instructions_included_in_prompt(monkeypatch):
+    """Terminology instructions and matched terms from memory/glossary are included in API prompt."""
+    from src import translator
+
+    monkeypatch.setenv("GEMINI_API_KEY", "fake-key")
+
+    # Document text containing a recognized legal term (Schuldverhältnis)
+    doc = {
+        "success": True, "error": None, "source_file": "legal.docx",
+        "source_format": "docx", "max_chars": 1500, "overlap_chars": 0,
+        "chunk_count": 1, "total_characters": 50,
+        "chunks": [
+            _make_chunk(1, "Das Schuldverhältnis entsteht durch Vertrag."),
+        ],
+    }
+
+    captured_prompt = []
+
+    def fake_generate(model, contents, config=None):
+        captured_prompt.append(contents)
+        r = MagicMock()
+        r.text = "Borc münasibəti müqavilə ilə yaranır."
+        return r
+
+    mock_client = MagicMock()
+    mock_client.models.generate_content.side_effect = fake_generate
+
+    custom_glossary = {"vertrag": "müqavilə"}
+
+    with patch.object(translator, "_get_client", return_value=mock_client):
+        result = translator.translate_chunks(doc, glossary=custom_glossary)
+
+    assert result["success"] is True
+    assert len(captured_prompt) == 1
+    prompt_sent = captured_prompt[0]
+    # Matched terms should be in the prompt sent to API
+    assert "schuldverhältnis" in prompt_sent.lower()
+    assert "borc münasibəti" in prompt_sent.lower()
+    assert "vertrag" in prompt_sent.lower()
+    assert "müqavilə" in prompt_sent.lower()
+    # Check that system prompt has terminology hierarchy instructions
+    assert "Terminologiya iyerarxiyası" in translator._SYSTEM_PROMPT
+    assert "Məna ifadədən əvvəl gəlir" in translator._SYSTEM_PROMPT
+
+
+def test_translation_prompt_preserves_structural_and_footnote_markers():
+    """System prompt enforces strict structural preservation, table columns, and footnote markers."""
+    from src import translator
+
+    prompt = translator._SYSTEM_PROMPT
+    assert "Cədvəl sütun ayırıcısı ( | ) saxlanılsın" in prompt
+    assert "YALNIZ tərcümə mətnini qaytarın" in prompt
+    assert "Giriş, şərh, tərcüməçi qeydi, Markdown blokları (```) və ya keyfiyyət hesabatı ƏLAVƏ ETMƏYİN" in prompt
+    assert translator._FOOTNOTE_BATCH_SEPARATOR == "\n\n---QEYD---\n"
+
+
+def test_gemma_model_prompt_adaptation_without_system_instruction(single_chunk_doc, monkeypatch):
+    """Gemma models embed system prompt into contents without passing system_instruction in config."""
+    from src import translator
+
+    monkeypatch.setenv("GEMINI_API_KEY", "fake-key")
+
+    captured_config = []
+    captured_contents = []
+
+    def fake_generate(model, contents, config=None):
+        captured_config.append(config)
+        captured_contents.append(contents)
+        r = MagicMock()
+        r.text = "Gemma tərcüməsi"
+        return r
+
+    mock_client = MagicMock()
+    mock_client.models.generate_content.side_effect = fake_generate
+
+    with patch.object(translator, "_get_client", return_value=mock_client):
+        result = translator.translate_chunks(single_chunk_doc, model="gemma-4-31b-it")
+
+    assert result["success"] is True
+    assert len(captured_config) == 1
+    # Gemma config must NOT have system_instruction set
+    assert getattr(captured_config[0], "system_instruction", None) is None
+    # System prompt should be prepended into contents
+    assert "Sən akademik və hüquqi sənədlər üzrə" in captured_contents[0]
+    assert "---" in captured_contents[0]
+    assert single_chunk_doc["chunks"][0]["text"] in captured_contents[0]
+
+

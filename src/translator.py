@@ -1,17 +1,23 @@
-"""AI translation module for academic document chunks.
+"""AI translation module for academic and legal document chunks.
 
-Translates chunked academic documents into formal Azerbaijani using the
-Google Gemini API (google-genai SDK). Designed to be called after
+Translates chunked academic and legal documents into natural, formal Azerbaijani
+using the Google Gemini API (google-genai SDK). Designed to be called after
 chunk_document() from src/chunker.py.
 
 Key Features & Resilience:
-- Model Cascade: Default primary model gemini-3.8-flash, with automatic
-  fallback to gemini-3.7-flash and gemini-3.6-flash on rate limits or connection drops.
-- Strict Rate Limiting: Default 5 requests per minute per model (configurable via GEMINI_RPM).
-- Network Hardening: Retries and handles WinError 10054, ConnectionReset, and timeouts.
-- Clean Developer Logging: Prints categorized terminal errors ([RATE_LIMIT_EXCEEDED],
-  [MODEL_FALLBACK_TRIGGERED], [CONNECTION_TIMEOUT], [CONNECTION_DROPPED]) with traceback.
-- Timeout Protection: Optional overall job timeout prevents infinite processing.
+- Production Fallback Cascade: Configurable model sequence starting with
+  gemini-3.8-flash and cascading through 11 models on rate limits, quota exhaustion,
+  or model unavailability.
+- Per-Model Request Limits: Configurable internal limits (default: 5 requests per model
+  per run) to balance load across models while handling Google's quota independently.
+- Lightweight Terminology Memory: Document-level glossary tracking ensuring consistent
+  legal terminology across chunks without heavy RAG overhead.
+- Model Adaptability: Automatic detection and adaptation for Gemma models (embedding
+  instructions into prompt contents when system_instruction is unsupported).
+- Strict Output Discipline & Structural Fidelity: Preserves footnotes, tables, headings,
+  and citation markers.
+- Resilient Error Categorization: Distinguishes quota/rate limits, auth errors, network drops,
+  and transient timeouts.
 """
 
 import os
@@ -19,7 +25,7 @@ import sys
 import time
 import copy
 import traceback
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple, Set
 
 # Load .env automatically when this module is imported.
 try:
@@ -41,7 +47,9 @@ class TranslationError(Exception):
 
 class TranslationRateLimitExceeded(TranslationError):
     """Raised when rate limits or quotas are exhausted across all available models."""
-    pass
+    def __init__(self, message: str, partial_result: Optional[Dict[str, Any]] = None):
+        super().__init__(message)
+        self.partial_result = partial_result
 
 
 class TranslationTimeoutError(TranslationError):
@@ -59,7 +67,22 @@ class ConnectionDroppedError(TranslationError):
 # ---------------------------------------------------------------------------
 
 DEFAULT_MODEL = "gemini-3.8-flash"
-FALLBACK_MODELS = ["gemini-3.8-flash", "gemini-3.7-flash", "gemini-3.6-flash"]
+
+# Centralized ordered fallback model sequence
+FALLBACK_MODELS = [
+    "gemini-3.8-flash",
+    "gemini-3.7-flash",
+    "gemini-3.6-flash",
+    "gemini-3.5-flash",
+    "gemini-3.5-flash-lite",
+    "gemini-3.1-flash-lite",
+    "gemini-3-flash-preview",
+    "gemini-2.5-flash",
+    "gemini-2.5-flash-lite",
+    "gemma-4-31b-it",
+    "gemma-4-26b-a4b-it",
+]
+
 DEFAULT_TIMEOUT = 60  # seconds per individual request
 MAX_RETRIES = 3
 RETRY_BASE_DELAY = 2.0  # seconds (doubles on each retry)
@@ -112,70 +135,296 @@ def _enforce_rate_limit(model: str, rpm: Optional[int] = None) -> None:
     history.append(now)
 
 
-# Academic Azerbaijani system prompt — detailed for legal/academic quality
+# ---------------------------------------------------------------------------
+# Core Legal Terminology & Lightweight Terminology Memory
+# ---------------------------------------------------------------------------
+
+CORE_LEGAL_TERMS: Dict[str, str] = {
+    "gestaltungsrecht": "formalaşdırma hüququ (ixtiyari hüquq)",
+    "schuldverhältnis": "borc münasibəti",
+    "willenserklärung": "iradə bəyanı",
+    "rechtsgeschäft": "hüquqi əməliyyat",
+    "anfechtung": "etiraz / ləğvetmə (mübahisələndirmə)",
+    "bgb": "Alman Mülki Məcəlləsi (AMM)",
+    "sachenrecht": "əşya hüququ",
+    "obligationenrecht": "öhdəliklər hüququ",
+    "gutgläubig": "vicdanlı (xoşməramlı)",
+    "treu und glauben": "vicdanlılıq və etibar prinsipi",
+    "schadensersatz": "zərərin əvəzinin ödənilməsi",
+    "verjährung": "iddia müddəti",
+    "nichtigkeit": "əhəmiyyətsizlik (batillik)",
+    "unwirksamkeit": "etibarsızlıq",
+    "anspruch": "tələb hüququ (iddia)",
+    "haftung": "məsuliyyət",
+    "deliktsrecht": "delikt hüququ",
+    "culpa in contrahendo": "müqavilə bağlanarkən təqsir (culpa in contrahendo)",
+    "pacta sunt servanda": "müqavilələrə əməl olunmalıdır prinsipi",
+    "force majeure": "fors-major (qarşısıalınmaz qüvvə)",
+    "bona fide": "vicdanlılıqla (xoş məramla)",
+    "res judicata": "qəti məhkəmə qərarı (res judicata)",
+}
+
+
+class TerminologyMemory:
+    """Maintains compact document-level terminology consistency across chunks."""
+
+    def __init__(self, initial_glossary: Optional[Dict[str, str]] = None):
+        self._glossary: Dict[str, str] = {}
+        if initial_glossary:
+            for k, v in initial_glossary.items():
+                if k and v:
+                    self._glossary[k.strip().lower()] = v.strip()
+        self._core_terms = CORE_LEGAL_TERMS
+
+    def get_relevant_terms(self, text: str, max_terms: int = 15) -> List[Tuple[str, str]]:
+        """Identify terminology memory items that appear in the target chunk text."""
+        if not text:
+            return []
+        text_lower = text.lower()
+        matched: List[Tuple[str, str]] = []
+        # Check active session glossary first
+        for term, equiv in self._glossary.items():
+            if term in text_lower:
+                matched.append((term, equiv))
+                if len(matched) >= max_terms:
+                    return matched
+        # Check core legal vocabulary
+        for term, equiv in self._core_terms.items():
+            if term in text_lower and not any(m[0] == term for m in matched):
+                matched.append((term, equiv))
+                if len(matched) >= max_terms:
+                    break
+        return matched
+
+    def format_prompt_block(self, text: str, max_terms: int = 15) -> str:
+        """Format a compact gloss for inclusion in the user translation prompt."""
+        terms = self.get_relevant_terms(text, max_terms=max_terms)
+        if not terms:
+            return ""
+        return "\n".join(f"- {orig} → {trans}" for orig, trans in terms)
+
+    def record_term(self, term: str, translation: str) -> None:
+        """Dynamically record an established term equivalent for subsequent chunks."""
+        if term and translation and len(term.strip()) >= 3 and len(self._glossary) < 100:
+            self._glossary[term.strip().lower()] = translation.strip()
+
+
+# ---------------------------------------------------------------------------
+# Model Fallback Manager
+# ---------------------------------------------------------------------------
+
+
+class ModelFallbackManager:
+    """Manages model cascade order, per-model request quotas, retry attempts, and usage."""
+
+    def __init__(
+        self,
+        primary_model: str = DEFAULT_MODEL,
+        fallback_models: Optional[List[str]] = None,
+        max_requests_per_model: Optional[int] = None,
+    ):
+        configured = fallback_models if fallback_models is not None else list(FALLBACK_MODELS)
+        # Ensure primary_model is first, followed by remaining models without duplicates
+        if primary_model in configured:
+            ordered = [primary_model] + [m for m in configured if m != primary_model]
+        else:
+            ordered = [primary_model] + list(configured)
+        self.models: List[str] = ordered
+
+        if max_requests_per_model is not None:
+            self.max_requests_per_model = max_requests_per_model
+        else:
+            try:
+                self.max_requests_per_model = int(os.environ.get("GEMINI_MAX_REQUESTS_PER_MODEL", "5"))
+            except ValueError:
+                self.max_requests_per_model = 5
+
+        self.requests_per_model: Dict[str, int] = {m: 0 for m in self.models}
+        self.tokens_per_model: Dict[str, Dict[str, int]] = {
+            m: {"prompt_tokens": 0, "candidates_tokens": 0, "total_tokens": 0} for m in self.models
+        }
+        self.model_status: Dict[str, str] = {m: "active" for m in self.models}
+        self.model_errors: Dict[str, str] = {}
+        self.fallback_events: List[Dict[str, Any]] = []
+        self.total_request_attempts: int = 0
+        self.current_model_idx: int = 0
+
+    def get_eligible_models(self) -> List[str]:
+        """Return currently eligible models in priority order."""
+        eligible = []
+        for idx in range(self.current_model_idx, len(self.models)):
+            m = self.models[idx]
+            # Check internal per-model limit (0 or negative means unlimited)
+            if self.max_requests_per_model > 0 and self.requests_per_model[m] >= self.max_requests_per_model:
+                if self.model_status[m] == "active":
+                    self.mark_limit_reached(m)
+                continue
+            if self.model_status[m] != "active":
+                continue
+            eligible.append(m)
+        return eligible
+
+    def mark_quota_exhausted(self, model: str, reason: str) -> None:
+        if self.model_status.get(model) != "quota_exhausted":
+            self.model_status[model] = "quota_exhausted"
+            self.model_errors[model] = reason
+            next_model = self._find_next_active(model)
+            self.fallback_events.append({
+                "from_model": model,
+                "to_model": next_model,
+                "reason": f"quota_exhausted: {reason}",
+                "timestamp": time.time(),
+            })
+            print(
+                f"[MODEL_QUOTA_EXHAUSTED] Model '{model}' quota/rate limit exhausted: {reason}. "
+                f"Falling back to '{next_model}'...",
+                file=sys.stderr,
+            )
+
+    def mark_unavailable(self, model: str, reason: str) -> None:
+        if self.model_status.get(model) != "unavailable":
+            self.model_status[model] = "unavailable"
+            self.model_errors[model] = reason
+            next_model = self._find_next_active(model)
+            self.fallback_events.append({
+                "from_model": model,
+                "to_model": next_model,
+                "reason": f"unavailable: {reason}",
+                "timestamp": time.time(),
+            })
+            print(
+                f"[MODEL_UNAVAILABLE] Model '{model}' unavailable: {reason}. "
+                f"Falling back to '{next_model}'...",
+                file=sys.stderr,
+            )
+
+    def mark_limit_reached(self, model: str) -> None:
+        if self.model_status.get(model) == "active":
+            self.model_status[model] = "limit_reached"
+            next_model = self._find_next_active(model)
+            self.fallback_events.append({
+                "from_model": model,
+                "to_model": next_model,
+                "reason": f"request_limit_reached ({self.max_requests_per_model} reqs)",
+                "timestamp": time.time(),
+            })
+            print(
+                f"[MODEL_LIMIT_REACHED] Model '{model}' reached {self.max_requests_per_model} requests limit for this run. "
+                f"Transitioning to '{next_model}'...",
+                file=sys.stderr,
+            )
+
+    def record_request_attempt(self, model: str) -> None:
+        self.total_request_attempts += 1
+        self.requests_per_model[model] = self.requests_per_model.get(model, 0) + 1
+
+    def record_success(self, model: str, usage: Dict[str, Any]) -> None:
+        if model in self.models:
+            idx = self.models.index(model)
+            self.current_model_idx = idx
+            if self.max_requests_per_model > 0 and self.requests_per_model[model] >= self.max_requests_per_model:
+                self.mark_limit_reached(model)
+
+        pt = usage.get("prompt_tokens") or 0
+        ct = usage.get("candidates_tokens") or 0
+        if model in self.tokens_per_model:
+            self.tokens_per_model[model]["prompt_tokens"] += pt
+            self.tokens_per_model[model]["candidates_tokens"] += ct
+            self.tokens_per_model[model]["total_tokens"] += (pt + ct)
+
+    def _find_next_active(self, current_model: str) -> Optional[str]:
+        found = False
+        for m in self.models:
+            if m == current_model:
+                found = True
+                continue
+            if found:
+                if self.model_status.get(m) == "active":
+                    if self.max_requests_per_model <= 0 or self.requests_per_model.get(m, 0) < self.max_requests_per_model:
+                        return m
+        return None
+
+
+# ---------------------------------------------------------------------------
+# Translation Prompts
+# ---------------------------------------------------------------------------
+
 _SYSTEM_PROMPT = """\
-Sən ixtisaslı hüquqi və akademik tərcüməçisən. Sənin vəzifən Alman, İngilis, Yapon \
-və digər dillərdəki akademik və hüquqi sənədləri rəsmi, təbii Azərbaycan dilinə (latın əlifbası) \
-dəqiq şəkildə tərcümə etməkdir.
+Sən akademik və hüquqi sənədlər üzrə baş peşəkar tərcüməçi və Azərbaycan dili redaktorusan. \
+İxtisasın: müqayisəli hüquq, mülki hüquq, hüquq doktrinası, qanunvericilik, müqavilələr və elmi nəşrlərdir. \
+Hədəf dil: Təbii, qrammatik cəhətdən qüsursuz, rəsmi-akademik Azərbaycan dilidir (latın əlifbası). \
+Sənin vəzifən sözbəsöz (hərfi) tərcümə etmək deyil; müəllifin fikrini nəşr keyfiyyətli, səlis Azərbaycan dilində dəqiq ifadə etməkdir.
 
-## ƏSas Qaydalar
+## Əsas Tərcümə Prinsipləri
 
-1. **Dil keyfiyyəti**: Tərcümə rəsmi akademik Azərbaycan dilində olmalıdır. Söz-söz \
-(hərfi) tərcümədən qaçın. Cümləni Azərbaycan dilinin qrammatik quruluşuna uyğunlaşdırın.
-
-2. **Hüquqi terminologiya**: Alman hüquqi terminlərini düzgün çevirin:
+1. **Məna ifadədən əvvəl gəlir**: Cümlənin mənasını və funksiyasını tam dərk etdikdən sonra tərcümə et. Mənbə dilin (Alman, İngilis və s.) sintaksisini kor-koranə kopyalama, fikri Azərbaycan dilinin təbii cümlə quruluşunda yenidən qur.
+2. **Hüquqi terminologiya**: Hüquqi anlayışları kontekstdə müəyyən et. Birbaşa birsözlü qarşılığı olmayan anlayışları düzgün təhlil et. Bənzər, lakin hüquqi baxımdan fərqli anlayışları qarışdırma. Heç vaxt termini yalnız mənbə sözə oxşadığına görə seçmə.
+3. **Terminologiya iyerarxiyası**:
+   - Etibarlı istifadəyə əsaslanan oturuşmuş Azərbaycan hüquq terminologiyasına;
+   - Azərbaycan Respublikasının müvafiq qanunvericiliyində və rəsmi hüquqi mənbələrdə ardıcıl işlədilən terminlərə;
+   - Qəbul olunmuş akademik leksikaya üstünlük ver.
+   - Birbaşa etibarlı qarşılıq olmadıqda, anlayışın mahiyyətini qoruyan yığcam təsviri ifadədən istifadə et.
+   - Əsassız yeni termin uydurma.
+4. **Kontekstə həssaslıq**: Mülki hüquq sisteminin spesifik terminlərini düzgün ver:
    - Gestaltungsrecht(e) → formalaşdırma hüququ / hüquqi formalaşdırma (ixtiyari hüquq)
    - Schuldverhältnis → borc münasibəti
    - Willenserklärung → iradə bəyanı
    - Rechtsgeschäft → hüquqi əməliyyat
-   - Anfechtung → etiraz / ləğvetmə
+   - Anfechtung → etiraz / ləğvetmə (mübahisələndirmə)
    - BGB (Bürgerliches Gesetzbuch) → Alman Mülki Məcəlləsi (AMM)
    - Sachenrecht → əşya hüququ
    - Obligationenrecht → öhdəliklər hüququ
-   Yeni termin uydurmayın; standart Azərbaycan hüquq lüğətindən istifadə edin.
+5. **Mətn boyu ardıcıllıq**: Təkrar olunan anlayışlar üçün eyni tərcümə qarşılığını tətbiq et. Təqdim olunan lüğətə, termin yaddaşına və əvvəlki kontekstə mütləq riayət et. Yalnız üslubu rəngarəng göstərmək xatirinə sinonimlər arasında növbələşmə.
+6. **Təbii və səlis Azərbaycan dili**: Azərbaycan dilinin söz sırasına, təbii söz uzlaşmasına, düzgün hal şəkilçilərinə və qoşmalarına riayət et. Hərfi kalkalardan, qondarma bürokratik ştamplardan və lüzumsuz mürəkkəbləşdirmədən qaçın.
+7. **Hüquqi dəqiqliyin qorunması**: İnkar, öhdəlik, icazə, qadağa, şərt, istisna, səbəbiyyət, ziddiyyət, istinad və hüquqi qətilik dərəcələrini olduğu kimi qoru. Hüquqi iddiaları nə gücləndir, nə də zəiflət.
+8. **Müəllifin arqumentasiyasının qorunması**: Müəllifin məntiqi ardıcıllığını, abzas inkişafını, fərqləndirmələrini, misallarını, istinadlarını və şərtlərini tam qoru. Əhəmiyyətli əsaslandırmaları xülasələşdirib ixtisar etmə.
+9. **Məzmun uydurma qadağası**: Mətndə olmayan izahat, misal, iddia, istinad və ya fikir əlavə etmə. Qüsurlu/natamam hissələri özündən təxmin edərək "düzəltmə". Cümlə kəsilibsə, yalnız mövcud hissəni çevir.
+10. **Akademik üslub**: Təcrübəli hüquqşünas alim kimi yaz: dəqiq, oxunaqlı, təmkinli və peşəkar.
+11. **Mənbə dilinin xüsusiyyətləri**: Mürəkkəb alman və ingilis hüquq terminlərinin semantik tərkib hissələrini və funksiyasını müəyyən edərək tərcümə et.
+12. **Strukturun və elementlərin toxunulmazlığı**:
+   - Başlıqlar, abzaslar, nömrələmələr, siyahılar olduğu kimi saxlanılsın.
+   - Cədvəl sütun ayırıcısı ( | ) saxlanılsın.
+   - Şəxs adları, yer adları, tarixlər, rəqəmlər dəyişdirilməsin.
+   - § (paragraf işarəsi), maddə nömrələri (§123, Art. 5) saxlanılsın.
+   - Biblioqrafik istinadlar, DOI, ISBN, URL, kodlar, atıf abreviaturaları (et al., ibid., op. cit.) dəyişdirilməsin.
+13. **Çıxış intizamı**:
+   - YALNIZ tərcümə mətnini qaytarın.
+   - Giriş, şərh, tərcüməçi qeydi, Markdown blokları (```) və ya keyfiyyət hesabatı ƏLAVƏ ETMƏYİN.
 
-3. **Məntiqi ardıcıllıq**: Hüquqi məntiqi, şərtləri, istisnalar və fərqli anlayışları \
-mütləq qoruyun. "Yalnız A halında B tətbiq edilir" — bu fərqi silmək olmaz.
+## Terminologiya Qərar Qəbulu Proseduru
+Hər bir əsas termin üçün:
+1. Mənbə cümlədə və kontekstdə mənasını müəyyən et.
+2. Aid olduğu hüquq doktrinasını müəyyən et.
+3. Təqdim olunan lüğəti və əvvəlki ekvivalentləri yoxla.
+4. Etibarlı Azərbaycan dilindəki qarşılığı seç və ardıcıl tətbiq et.
+5. Birbaşa qarşılıq olmadıqda anlayışı qoruyan yığcam təsviri ifadə işlət.
+6. Çıxış mətni daxilində alternativ variantlar, mötərizədə lüğət qeydləri və ya şərh YAZMA.
 
-4. **Saxlanılacaq elementlər** (dəyişmədən saxlayın):
-   - Şəxs adları, yer adları
-   - Tarixlər və rəqəmlər
-   - § (paragraf işarəsi) və maddə nömrələri: §123, Art. 5
-   - Biblioqrafik istinadlar, DOI, ISBN, URL, kod identifikatorları
-   - Jurnal/kitab adları (kursivdə qalsın)
-   - Açar sözlər (Keywords bölməsindəki siyahılar)
-
-5. **Struktur**: Başlıqlar, sıra nömrələri, abzas quruluşu olduğu kimi saxlanılsın. \
-Cədvəl sütun ayırıcısı ( | ) olduğu kimi saxlanılsın.
-
-6. **Qadağalar**:
-   - İzahedici qeyd əlavə etmə
-   - Məzmun uydurma, olmayan fikir əlavə etmə
-   - Mənbənin qüsurlu/natamam hissəsini "düzəltmə"
-   - URL, DOI, kod içindəki mətni tərcümə etmə
-   - Atıf açar sözlərini (et al., ibid., op. cit.) dəyişmə
-
-7. **Natamam mətn**: Cümlə əgər kəsilərsə (hissə-hissə çevrilmə zamanı), yalnız \
-mövcud mətni çevir, sonu tamamlama.
-
-Yalnız tərcümə mətnini qaytarın. Heç bir izahat, başlıq və ya formatlaşdırma əlavə etmə.\
+## Yekun Daxili Keyfiyyət Yoxlanışı
+Tərcüməni tamamlamazdan əvvəl daxili olaraq yoxla:
+- Məna tam və sədaqətlə çatdırılıbmı?
+- Cümlə azərbaycanlı hüquqşünas üçün təbii və səlis səslənirmi?
+- Terminlər kontekstə uyğundurmu və ardıcıl işlənibmi?
+- İnkar, şərt, istisna və istinadlar tam qorunubmu?
+- Heç bir cümlə buraxılmayıb, təhrif edilməyib və ya uydurulmayıbmı?
+- Tələb olunan struktur markerlər (o cümlədən [QEYD ...] bölmələri) yerindədirmi?
+Yoxlama suallarını və ya şərhləri çıxışda ƏKS ETDİRMƏ.\
 """
 
 _FOOTNOTE_SYSTEM_PROMPT = """\
-Sən akademik hüquqi sənədlərin istinad qeydlərini Azərbaycan dilinə tərcümə edən \
-ixtisaslı tərcüməçisən.
+Sən akademik və hüquqi sənədlərin istinad qeydlərini (footnote/endnote) peşəkar \
+Azərbaycan dilinə tərcümə edən ixtisaslı tərcüməçi və hüquq redaktorusan.
 
-Qaydalar:
-- Yalnız izahedici mətn hissəsini çevir.
-- Müəllif adları, jurnal adları, il, cild, səhifə kimi biblioqrafik məlumatları \
-  dəyişmə.
-- DOI, URL, ISBN, ISSN dəyişmə.
-- Yalnız tərcümə mətnini qaytarın.\
+## Əsas Qaydalar:
+1. **Yalnız izahedici mətni çevir**: Qeyddəki substantiv izahatları səlis, rəsmi akademik Azərbaycan dilinə çevir.
+2. **Biblioqrafik məlumatları toxunulmaz saxla**: Müəllif adları, kitab/məqalə adları, jurnal adları (kursiv daxil olmaqla), nəşr ili, cild, nömrə, səhifə göstəriciləri (s., p., pp., S., f., ff.) dəyişdirilmədən saxlanılsın.
+3. **İdentifikatorlar**: DOI, URL, ISBN, ISSN, arxiv nömrələri dəyişdirilməsin.
+4. **Standart atıf formulları**: ibid., et al., op. cit., supra, infra, v., vs. toxunulmaz saxlanılsın.
+5. **Çıxış intizamı**: Yalnız tərcümə edilmiş qeyd mətnini qaytarın. Heç bir əlavə şərh və ya formatlaşdırma əlavə etməyin.\
 """
 
 # Suffix added when footnotes are batched with the body call
 _FOOTNOTE_BATCH_SEPARATOR = "\n\n---QEYD---\n"
-
 
 
 # ---------------------------------------------------------------------------
@@ -206,43 +455,65 @@ def _get_model_name() -> str:
     return os.environ.get("GEMINI_MODEL", DEFAULT_MODEL).strip() or DEFAULT_MODEL
 
 
+def is_gemma_model(model: str) -> bool:
+    """Check if model belongs to Gemma family (which does not support system_instruction)."""
+    return "gemma" in (model or "").lower()
+
+
 def _classify_error(exc: Exception) -> str:
     """Classify exception into a structured error category string.
 
     Returns one of:
-    - "DAILY_QUOTA": Daily/project-level quota exhausted — do NOT retry on any model.
-    - "RATE_LIMIT":  Per-minute rate limit — short-term, retry with backoff.
+    - "SYSTEM_INSTRUCTION_UNSUPPORTED": Model does not accept system_instruction.
+    - "AUTH_ERROR": Authentication/permission error (do not fallback).
+    - "MODEL_UNAVAILABLE": Model not found or not supported (HTTP 404).
+    - "RATE_LIMIT": Per-minute or daily quota exhaustion (HTTP 429).
     - "CONNECTION_DROPPED": Network socket dropped.
     - "TIMEOUT": Server timeout or deadline exceeded.
-    - "OTHER": Non-retryable error (auth, bad request, etc.).
+    - "OTHER": Non-retryable error (bad request, invalid parameter, etc.).
     """
     err_str = str(exc).lower()
+    status_code = getattr(exc, "code", None)
 
-    # Daily/project quota: daily limit, billing, plan — no retry will help
-    if any(kw in err_str for kw in (
-        "daily", "per day", "per_day", "billing", "project_quota", "project quota",
-        "free tier", "upgrade", "insufficient_quota",
+    # 1. System instruction unsupported
+    if ("system instruction" in err_str or "system_instruction" in err_str) and (
+        "not supported" in err_str or "unsupported" in err_str
+    ):
+        return "SYSTEM_INSTRUCTION_UNSUPPORTED"
+
+    # 2. Authentication / Permission errors
+    if status_code in (401, 403) or any(kw in err_str for kw in (
+        "unauthenticated", "invalid api key", "api_key_invalid", "api key not valid",
+        "permission_denied", "permissiondenied", "forbidden"
     )):
-        return "DAILY_QUOTA"
+        return "AUTH_ERROR"
 
-    # Per-minute rate limit (429): retry with backoff + model fallback
-    if any(kw in err_str for kw in (
-        "429", "rate", "resource_exhausted", "resourceexhausted",
-        "too many requests", "toomanyrequests",
+    # 3. Model unavailable / Not found (HTTP 404 or unsupported on current tier/version)
+    if status_code == 404 or any(kw in err_str for kw in (
+        "not found", "is not found", "unsupported model", "model not found",
+        "not supported for this api"
+    )):
+        return "MODEL_UNAVAILABLE"
+
+    # 4. Rate limit / Quota exhaustion (HTTP 429 or resource exhausted)
+    if status_code == 429 or any(kw in err_str for kw in (
+        "429", "resource_exhausted", "resourceexhausted", "quota",
+        "rate limit", "rate_limit", "too many requests", "toomanyrequests",
+        "daily", "per day", "per_day", "billing", "free tier", "insufficient_quota"
     )):
         return "RATE_LIMIT"
 
-    # Network/socket drops
-    if any(kw in err_str for kw in (
+    # 5. Network/socket drops
+    if isinstance(exc, (ConnectionResetError, ConnectionRefusedError, BrokenPipeError)) or any(kw in err_str for kw in (
         "10054", "connection reset", "forcibly closed",
         "remotedisconnected", "connection closed", "broken pipe",
         "econnreset", "connection refused",
     )):
         return "CONNECTION_DROPPED"
 
-    # Transient server errors and timeouts
-    if any(kw in err_str for kw in (
-        "503", "500", "502", "timeout", "timed out",
+    # 6. Transient server errors and timeouts
+    if status_code in (500, 502, 503, 504) or isinstance(exc, TimeoutError) or any(kw in err_str for kw in (
+        "503", "500", "502", "504", "timeout", "timed out",
         "deadline exceeded", "unavailable",
     )):
         return "TIMEOUT"
@@ -259,12 +530,10 @@ def _extract_usage_metadata(response) -> Dict[str, Any]:
     }
     try:
         meta = getattr(response, "usage_metadata", None)
-        # Guard against MagicMock returning a MagicMock instead of None
-        if meta is not None and not callable(meta):
+        if meta is not None:
             pt = getattr(meta, "prompt_token_count", None)
             ct = getattr(meta, "candidates_token_count", None)
             tt = getattr(meta, "total_token_count", None)
-            # Only store integers, not MagicMock
             usage["prompt_tokens"] = pt if isinstance(pt, int) else None
             usage["candidates_tokens"] = ct if isinstance(ct, int) else None
             usage["total_tokens"] = tt if isinstance(tt, int) else None
@@ -274,11 +543,7 @@ def _extract_usage_metadata(response) -> Dict[str, Any]:
 
 
 def _estimate_tokens(text: str) -> int:
-    """Rough token estimate: ~4 chars/token for Latin/German/Azerbaijani text.
-
-    This is a conservative estimate. Use only for pre-request size checks.
-    Actual token count depends on the tokenizer and language mix.
-    """
+    """Rough token estimate: ~4 chars/token for Latin/German/Azerbaijani text."""
     return max(1, len(text) // 4)
 
 
@@ -287,6 +552,7 @@ def _call_api(
     model: str,
     system_prompt: str,
     user_text: str,
+    fallback_manager: Optional[ModelFallbackManager] = None,
 ) -> Tuple[str, Dict[str, Any]]:
     """Make a Gemini API call with rate-limit throttling, retries, and model fallback.
 
@@ -294,45 +560,61 @@ def _call_api(
         Tuple of (response_text, usage_metadata_dict)
 
     Raises:
-        TranslationRateLimitExceeded: When RPM limits exhausted across all models.
-        TranslationRateLimitExceeded: Also for daily quota exhaustion (no retry).
+        TranslationRateLimitExceeded: When rate/quota limits exhausted across models.
         ConnectionDroppedError: When network drops across all models.
         TranslationTimeoutError: When requests time out across all models.
         Exception: On non-retryable errors (e.g. invalid arguments, auth errors).
     """
     import google.genai.types as genai_types
 
-    # Determine candidate model sequence
-    if model in FALLBACK_MODELS:
-        start_idx = FALLBACK_MODELS.index(model)
-        models_to_try = FALLBACK_MODELS[start_idx:]
-    else:
-        models_to_try = [model] + [m for m in FALLBACK_MODELS if m != model]
+    manager = fallback_manager
+    if manager is None:
+        # Standalone call (e.g. unit tests or single request mode): unlimited requests
+        manager = ModelFallbackManager(primary_model=model, max_requests_per_model=0)
+
+    models_to_try = manager.get_eligible_models()
+    if not models_to_try:
+        raise TranslationRateLimitExceeded(
+            f"[RATE_LIMIT_EXCEEDED] All eligible models in fallback chain ({manager.models}) are exhausted or reached request limits."
+        )
 
     last_exc: Optional[Exception] = None
     last_error_type: str = "OTHER"
 
-    for model_idx, target_model in enumerate(models_to_try):
+    for target_model in models_to_try:
         delay = RETRY_BASE_DELAY
+        is_gemma = is_gemma_model(target_model)
 
-        # Max retries: 2 for rate limits (saves quota), 3 for transient errors
         for attempt in range(1, MAX_RETRIES + 1):
             _enforce_rate_limit(target_model)
+            manager.record_request_attempt(target_model)
 
             try:
-                response = client.models.generate_content(
-                    model=target_model,
-                    contents=user_text,
-                    config=genai_types.GenerateContentConfig(
+                if is_gemma:
+                    # Gemma models do not accept system_instruction in GenerateContentConfig
+                    contents = f"{system_prompt}\n\n---\n\n{user_text}"
+                    config = genai_types.GenerateContentConfig(
+                        temperature=0.1,
+                        max_output_tokens=4096,
+                    )
+                else:
+                    contents = user_text
+                    config = genai_types.GenerateContentConfig(
                         system_instruction=system_prompt,
                         temperature=0.1,
                         max_output_tokens=4096,
-                    ),
+                    )
+
+                response = client.models.generate_content(
+                    model=target_model,
+                    contents=contents,
+                    config=config,
                 )
                 text_out = (response.text or "").strip()
                 usage = _extract_usage_metadata(response)
                 usage["model_used"] = target_model
                 usage["attempts"] = attempt
+                manager.record_success(target_model, usage)
                 return text_out, usage
 
             except Exception as exc:
@@ -340,78 +622,48 @@ def _call_api(
                 error_type = _classify_error(exc)
                 last_error_type = error_type
 
-                if error_type == "DAILY_QUOTA":
-                    # Daily quota is exhausted — no retry on ANY model will help
+                if error_type == "SYSTEM_INSTRUCTION_UNSUPPORTED" and not is_gemma:
                     print(
-                        f"[DAILY_QUOTA_EXHAUSTED] Project/daily quota exhausted on '{target_model}'. "
-                        f"No retry will help until quota resets: {exc}",
+                        f"[SYSTEM_INSTRUCTION_ADAPT] Model '{target_model}' does not support system_instruction. "
+                        f"Retrying with instructions in prompt contents...",
                         file=sys.stderr,
                     )
-                    raise TranslationRateLimitExceeded(
-                        f"[RATE_LIMIT_EXCEEDED] Daily/project quota exhausted. "
-                        f"No further retries will help until quota resets. Original error: {exc}"
-                    ) from exc
+                    is_gemma = True
+                    continue
+
+                elif error_type == "AUTH_ERROR":
+                    print(
+                        f"[AUTH_ERROR] Authentication or permission failed on '{target_model}': {exc}",
+                        file=sys.stderr,
+                    )
+                    raise
+
+                elif error_type == "MODEL_UNAVAILABLE":
+                    manager.mark_unavailable(target_model, str(exc))
+                    break  # Move to next model immediately
 
                 elif error_type == "RATE_LIMIT":
-                    print(
-                        f"[RATE_LIMIT_EXCEEDED] Model '{target_model}' (attempt {attempt}/{MAX_RETRIES}): {exc}",
-                        file=sys.stderr,
-                    )
-                    # Only retry once for RPM limits — quickly fall back to next model
-                    if attempt < 2:
-                        time.sleep(delay)
-                        delay *= 2
-                        continue
-                    else:
-                        if model_idx + 1 < len(models_to_try):
-                            next_model = models_to_try[model_idx + 1]
-                            print(
-                                f"[MODEL_FALLBACK_TRIGGERED] Rate limit on '{target_model}'. "
-                                f"Switching to '{next_model}'...",
-                                file=sys.stderr,
-                            )
-                        break
+                    manager.mark_quota_exhausted(target_model, str(exc))
+                    break  # Move to next model immediately
 
-                elif error_type == "CONNECTION_DROPPED":
+                elif error_type in ("CONNECTION_DROPPED", "TIMEOUT"):
                     print(
-                        f"[CONNECTION_DROPPED] Network disconnected on '{target_model}' (attempt {attempt}/{MAX_RETRIES}): {exc}",
+                        f"[{error_type}] Model '{target_model}' transient error (attempt {attempt}/{MAX_RETRIES}): {exc}",
                         file=sys.stderr,
                     )
-                    if attempt < MAX_RETRIES:
+                    if attempt < 2:  # Bounded retry on same model
                         time.sleep(delay)
                         delay *= 2
                         continue
                     else:
-                        if model_idx + 1 < len(models_to_try):
-                            next_model = models_to_try[model_idx + 1]
-                            print(
-                                f"[MODEL_FALLBACK_TRIGGERED] Connection dropped on '{target_model}'. "
-                                f"Switching to '{next_model}'...",
-                                file=sys.stderr,
-                            )
-                        break
-
-                elif error_type == "TIMEOUT":
-                    print(
-                        f"[CONNECTION_TIMEOUT] Request timed out on '{target_model}' (attempt {attempt}/{MAX_RETRIES}): {exc}",
-                        file=sys.stderr,
-                    )
-                    if attempt < 2:
-                        time.sleep(delay)
-                        delay *= 2
-                        continue
-                    else:
-                        if model_idx + 1 < len(models_to_try):
-                            next_model = models_to_try[model_idx + 1]
-                            print(
-                                f"[MODEL_FALLBACK_TRIGGERED] Timeout on '{target_model}'. "
-                                f"Switching to '{next_model}'...",
-                                file=sys.stderr,
-                            )
+                        print(
+                            f"[MODEL_FALLBACK_TRIGGERED] Transient error retries exhausted on '{target_model}'. "
+                            f"Moving to next model...",
+                            file=sys.stderr,
+                        )
                         break
 
                 else:
-                    # Non-retryable error (e.g. invalid request, authentication)
                     print(
                         f"[NON_RETRYABLE_ERROR] Non-retryable error on '{target_model}': {exc}",
                         file=sys.stderr,
@@ -421,60 +673,78 @@ def _call_api(
 
     # All candidate models exhausted
     print(
-        f"[ALL_MODELS_EXHAUSTED] All models ({models_to_try}) failed. Last error: {last_exc}",
+        f"[ALL_MODELS_EXHAUSTED] All candidate models ({models_to_try}) failed. Last error: {last_exc}",
         file=sys.stderr,
     )
 
-    if last_error_type in ("RATE_LIMIT", "DAILY_QUOTA"):
+    if last_error_type == "RATE_LIMIT":
         raise TranslationRateLimitExceeded(
-            f"[RATE_LIMIT_EXCEEDED] All models ({models_to_try}) exceeded rate/quota limits: {last_exc}"
+            f"[RATE_LIMIT_EXCEEDED] All models ({manager.models}) exceeded rate/quota limits: {last_exc}"
         ) from last_exc
     elif last_error_type == "CONNECTION_DROPPED":
         raise ConnectionDroppedError(
-            f"[CONNECTION_DROPPED] Network connection dropped across all models ({models_to_try}): {last_exc}"
+            f"[CONNECTION_DROPPED] Network connection dropped across all models ({manager.models}): {last_exc}"
         ) from last_exc
     elif last_error_type == "TIMEOUT":
         raise TranslationTimeoutError(
-            f"[CONNECTION_TIMEOUT] Requests timed out across all models ({models_to_try}): {last_exc}"
+            f"[CONNECTION_TIMEOUT] Requests timed out across all models ({manager.models}): {last_exc}"
         ) from last_exc
 
     raise last_exc  # type: ignore[misc]
 
 
 def _translate_text(
-    client, model: str, text: str, context_prefix: str = ""
+    client,
+    model: str,
+    text: str,
+    context_prefix: str = "",
+    glossary_block: str = "",
+    fallback_manager: Optional[ModelFallbackManager] = None,
 ) -> Tuple[str, Dict[str, Any]]:
-    """Translate a body text segment. Returns (translated_text, usage_metadata)."""
+    """Translate a body text segment with optional context prefix and glossary memory."""
+    parts = []
+    if glossary_block:
+        parts.append(f"[Təsdiqlənmiş terminlər lüğəti — bu terminləri göstərilən şəkildə işlədin]:\n{glossary_block}")
     if context_prefix:
-        user_message = (
+        parts.append(
             f"[Əvvəlki parçanın sonu — yalnız kontekst üçün, tərcümə etmə]:\n"
-            f"{context_prefix}\n\n"
-            f"[Tərcümə ediləcək mətn]:\n{text}"
+            f"{context_prefix}"
         )
-    else:
-        user_message = text
+    parts.append(f"[Tərcümə ediləcək mətn]:\n{text}")
+    user_message = "\n\n".join(parts)
 
-    return _call_api(client, model, _SYSTEM_PROMPT, user_message)
+    return _call_api(client, model, _SYSTEM_PROMPT, user_message, fallback_manager=fallback_manager)
 
 
 def _translate_footnote(
-    client, model: str, footnote_text: str
+    client,
+    model: str,
+    footnote_text: str,
+    fallback_manager: Optional[ModelFallbackManager] = None,
 ) -> Tuple[str, Dict[str, Any]]:
-    """Translate a single footnote text. Returns (translated_text, usage_metadata)."""
-    return _call_api(client, model, _FOOTNOTE_SYSTEM_PROMPT, footnote_text)
+    """Translate a single footnote text."""
+    return _call_api(client, model, _FOOTNOTE_SYSTEM_PROMPT, footnote_text, fallback_manager=fallback_manager)
 
 
 def _translate_body_with_footnotes(
-    client, model: str, body_text: str, footnotes: List[Dict[str, Any]],
+    client,
+    model: str,
+    body_text: str,
+    footnotes: List[Dict[str, Any]],
     context_prefix: str = "",
+    glossary_block: str = "",
+    fallback_manager: Optional[ModelFallbackManager] = None,
 ) -> Tuple[str, List[Dict[str, Any]], Dict[str, Any]]:
-    """Translate body text and its footnotes in a single API call.
-
-    Returns:
-        (translated_body, translated_footnotes_list, usage_metadata)
-    """
+    """Translate body text and its footnotes in a single API call."""
     if not footnotes:
-        translated, usage = _translate_text(client, model, body_text, context_prefix)
+        translated, usage = _translate_text(
+            client,
+            model,
+            body_text,
+            context_prefix=context_prefix,
+            glossary_block=glossary_block,
+            fallback_manager=fallback_manager,
+        )
         return translated, [], usage
 
     # Build combined request
@@ -482,27 +752,31 @@ def _translate_body_with_footnotes(
     for fn in footnotes:
         fn_block += f"{_FOOTNOTE_BATCH_SEPARATOR}[QEYD {fn['footnote_id']}]: {fn['text']}"
 
-    combined_prompt = (
+    parts = []
+    if glossary_block:
+        parts.append(f"[Təsdiqlənmiş terminlər lüğəti — bu terminləri göstərilən şəkildə işlədin]:\n{glossary_block}")
+    if context_prefix:
+        parts.append(
+            f"[Əvvəlki parçanın sonu — yalnız kontekst üçün, tərcümə etmə]:\n"
+            f"{context_prefix}"
+        )
+
+    parts.append(
         f"Aşağıdakı mətn hissəsini VƏ ona aid olan qeydləri (---QEYD--- bölmələri) "
         f"Azərbaycan dilinə çevirin.\n\n"
         f"Hər bir ---QEYD--- bölməsini eyni formatda saxlayın.\n\n"
         f"[Əsas mətn]:\n{body_text}"
         f"{fn_block}"
     )
+    full_prompt = "\n\n".join(parts)
 
-    if context_prefix:
-        full_prompt = (
-            f"[Əvvəlki parçanın sonu — yalnız kontekst üçün, tərcümə etmə]:\n"
-            f"{context_prefix}\n\n{combined_prompt}"
-        )
-    else:
-        full_prompt = combined_prompt
-
-    raw_response, usage = _call_api(client, model, _SYSTEM_PROMPT, full_prompt)
+    raw_response, usage = _call_api(
+        client, model, _SYSTEM_PROMPT, full_prompt, fallback_manager=fallback_manager
+    )
 
     # Parse out the body translation and footnote translations
-    parts = raw_response.split(_FOOTNOTE_BATCH_SEPARATOR.strip())
-    translated_body = parts[0].strip()
+    parts_resp = raw_response.split(_FOOTNOTE_BATCH_SEPARATOR.strip())
+    translated_body = parts_resp[0].strip()
 
     translated_footnotes: List[Dict[str, Any]] = []
     seen_ids: set = set()
@@ -515,7 +789,7 @@ def _translate_body_with_footnotes(
         # Try to find matching translated footnote in response
         fn_translated = ""
         marker = f"[QEYD {fn_id}]:"
-        for part in parts[1:]:
+        for part in parts_resp[1:]:
             if marker in part:
                 fn_translated = part.replace(marker, "").strip()
                 break
@@ -543,6 +817,9 @@ def translate_chunks(
     retry_failed_only: bool = False,
     progress_callback: Optional[Callable[[int, int, str], None]] = None,
     timeout_seconds: Optional[int] = None,
+    max_requests_per_model: Optional[int] = None,
+    fallback_models: Optional[List[str]] = None,
+    glossary: Optional[Dict[str, str]] = None,
 ) -> Dict[str, Any]:
     """Translate a chunked document into Azerbaijani using the Gemini API.
 
@@ -556,6 +833,9 @@ def translate_chunks(
         retry_failed_only: If True, only re-translate chunks where status=="failed".
         progress_callback: Optional callback func(chunk_idx, total_chunks, status_text).
         timeout_seconds: Maximum total duration in seconds before aborting cleanly.
+        max_requests_per_model: Max API requests permitted per model per run (default: 5).
+        fallback_models: Optional list of fallback model IDs to use.
+        glossary: Optional dictionary of domain/user approved term mappings.
 
     Returns:
         Augmented copy of chunked_doc containing translation results plus
@@ -611,19 +891,27 @@ def translate_chunks(
     # Token usage accumulation
     total_prompt_tokens = 0
     total_candidates_tokens = 0
-    total_api_calls = 0
-    models_used: set = set()
+    models_used: Set[str] = set()
+    final_models_by_chunk: Dict[int, str] = {}
+
+    # Initialize model fallback manager and terminology memory
+    fallback_manager = ModelFallbackManager(
+        primary_model=model_name,
+        fallback_models=fallback_models,
+        max_requests_per_model=max_requests_per_model,
+    )
+    terminology_memory = TerminologyMemory(initial_glossary=glossary)
 
     # Per-document-run in-memory caches
-    chunk_cache: Dict[Tuple[str, str, str, Tuple], Tuple[str, List[Dict[str, Any]]]] = {}
+    chunk_cache: Dict[Tuple[str, str, str, Tuple], Tuple[str, List[Dict[str, Any]], str]] = {}
     footnote_cache: Dict[Tuple[str, str], str] = {}
     cache_hits = 0
 
     def _accumulate_usage(usage: Dict[str, Any]) -> None:
-        nonlocal total_prompt_tokens, total_candidates_tokens, total_api_calls
-        total_api_calls += 1
-        if usage.get("model_used"):
-            models_used.add(usage["model_used"])
+        nonlocal total_prompt_tokens, total_candidates_tokens
+        m_used = usage.get("model_used")
+        if m_used:
+            models_used.add(m_used)
         pt = usage.get("prompt_tokens")
         ct = usage.get("candidates_tokens")
         if pt is not None:
@@ -655,6 +943,8 @@ def translate_chunks(
         # --- retry_failed_only: preserve already-successful chunks ---
         if retry_failed_only and chunk.get("status") == "success":
             translated_count += 1
+            if chunk.get("model_used"):
+                final_models_by_chunk[chunk_id] = chunk["model_used"]
             continue
 
         text: str = chunk.get("text", "")
@@ -666,6 +956,8 @@ def translate_chunks(
             chunk["translated_footnotes"] = []
             chunk["status"] = "skipped"
             chunk["translation_error"] = None
+            chunk["model_used"] = "none"
+            final_models_by_chunk[chunk_id] = "none"
             continue
 
         # --- translate body text (+ footnotes if batching enabled) ---
@@ -689,42 +981,62 @@ def translate_chunks(
         chunk_cache_key = (model_name, text.strip(), context_prefix.strip(), fn_signature)
 
         if chunk_cache_key in chunk_cache:
-            cached_body, cached_footnotes = chunk_cache[chunk_cache_key]
+            cached_body, cached_footnotes, cached_model = chunk_cache[chunk_cache_key]
             chunk["translated_text"] = cached_body
             chunk["translated_footnotes"] = copy.deepcopy(cached_footnotes)
             chunk["status"] = "success"
             chunk["translation_error"] = None
+            chunk["model_used"] = cached_model
             chunk["usage"] = {
                 "prompt_tokens": 0,
                 "candidates_tokens": 0,
-                "model_used": model_name,
+                "model_used": cached_model,
                 "cached": True,
             }
+            final_models_by_chunk[chunk_id] = cached_model
             translated_count += 1
             cache_hits += 1
             continue
+
+        glossary_block = terminology_memory.format_prompt_block(text)
 
         try:
             if translate_footnotes and batch_footnotes and unique_footnotes:
                 # Batch: body + footnotes in one API call
                 translated_body, translated_footnotes_list, usage = _translate_body_with_footnotes(
-                    client, model_name, text, unique_footnotes, context_prefix
+                    client,
+                    model_name,
+                    text,
+                    unique_footnotes,
+                    context_prefix=context_prefix,
+                    glossary_block=glossary_block,
+                    fallback_manager=fallback_manager,
                 )
                 chunk["translated_text"] = translated_body
                 chunk["translated_footnotes"] = translated_footnotes_list
             else:
                 # Body only (footnotes handled separately below)
-                translated_body, usage = _translate_text(client, model_name, text, context_prefix)
+                translated_body, usage = _translate_text(
+                    client,
+                    model_name,
+                    text,
+                    context_prefix=context_prefix,
+                    glossary_block=glossary_block,
+                    fallback_manager=fallback_manager,
+                )
                 chunk["translated_text"] = translated_body
                 chunk["translated_footnotes"] = []
 
+            used_model = usage.get("model_used", model_name)
+            chunk["model_used"] = used_model
+            final_models_by_chunk[chunk_id] = used_model
             _accumulate_usage(usage)
             chunk["status"] = "success"
             chunk["translation_error"] = None
             chunk["usage"] = {
                 "prompt_tokens": usage.get("prompt_tokens"),
                 "candidates_tokens": usage.get("candidates_tokens"),
-                "model_used": usage.get("model_used"),
+                "model_used": used_model,
             }
 
             # Cache successful non-empty translations
@@ -732,10 +1044,44 @@ def translate_chunks(
                 chunk_cache[chunk_cache_key] = (
                     translated_body,
                     copy.deepcopy(chunk.get("translated_footnotes", [])),
+                    used_model,
                 )
 
-        except (TranslationRateLimitExceeded, ConnectionDroppedError, TranslationTimeoutError):
+            print(
+                f"[CHUNK_SUCCESS] Chunk #{chunk_id} translated successfully with model '{used_model}'.",
+                file=sys.stderr,
+            )
+
+        except (TranslationRateLimitExceeded, ConnectionDroppedError, TranslationTimeoutError) as exc:
+            # Preserve completed translations and raise with partial_result
+            chunk["translated_text"] = ""
+            chunk["status"] = "failed"
+            chunk["translation_error"] = str(exc)
+            failed_count += 1
+            result["translated_chunk_count"] = translated_count
+            result["failed_chunk_count"] = failed_count
+            result["api_usage"] = {
+                "total_api_calls": fallback_manager.total_request_attempts,
+                "total_prompt_tokens": total_prompt_tokens if total_prompt_tokens > 0 else None,
+                "total_candidates_tokens": total_candidates_tokens if total_candidates_tokens > 0 else None,
+                "total_tokens": (total_prompt_tokens + total_candidates_tokens) if (total_prompt_tokens > 0 or total_candidates_tokens > 0) else None,
+                "models_used": sorted(models_used),
+                "requests_per_model": {m: c for m, c in fallback_manager.requests_per_model.items() if c > 0},
+                "tokens_per_model": {m: tok for m, tok in fallback_manager.tokens_per_model.items() if tok["total_tokens"] > 0},
+                "total_request_attempts": fallback_manager.total_request_attempts,
+                "fallback_occurred": len(fallback_manager.fallback_events) > 0,
+                "fallback_events": fallback_manager.fallback_events,
+                "final_models_by_chunk": final_models_by_chunk,
+                "translated_chunks": translated_count,
+                "failed_chunks": failed_count,
+                "total_chunks": total_chunks,
+                "footnotes_batched": batch_footnotes and translate_footnotes,
+                "cache_hits": cache_hits,
+            }
+            if hasattr(exc, "partial_result"):
+                exc.partial_result = result
             raise
+
         except Exception as exc:
             print(
                 f"[CHUNK_TRANSLATION_FAILED] Chunk #{chunk_id} body failed: {exc}",
@@ -772,7 +1118,12 @@ def translate_chunks(
                     continue
 
                 try:
-                    fn_trans, fn_usage = _translate_footnote(client, model_name, fn_text)
+                    fn_trans, fn_usage = _translate_footnote(
+                        client,
+                        model_name,
+                        fn_text,
+                        fallback_manager=fallback_manager,
+                    )
                     _accumulate_usage(fn_usage)
                     if fn_trans:
                         footnote_cache[fn_cache_key] = fn_trans
@@ -781,7 +1132,9 @@ def translate_chunks(
                         "text": fn_text,
                         "translated_text": fn_trans,
                     })
-                except (TranslationRateLimitExceeded, ConnectionDroppedError, TranslationTimeoutError):
+                except (TranslationRateLimitExceeded, ConnectionDroppedError, TranslationTimeoutError) as exc:
+                    if hasattr(exc, "partial_result"):
+                        exc.partial_result = result
                     raise
                 except Exception as exc:
                     print(
@@ -817,9 +1170,14 @@ def translate_chunks(
 
     elapsed_seconds = time.time() - start_time
 
-    # Build API usage summary
+    # Build comprehensive API usage summary
+    model_usage_summary = {}
+    for m in final_models_by_chunk.values():
+        if m != "none":
+            model_usage_summary[m] = model_usage_summary.get(m, 0) + 1
+
     api_usage_summary = {
-        "total_api_calls": total_api_calls,
+        "total_api_calls": fallback_manager.total_request_attempts,
         "total_prompt_tokens": total_prompt_tokens if total_prompt_tokens > 0 else None,
         "total_candidates_tokens": total_candidates_tokens if total_candidates_tokens > 0 else None,
         "total_tokens": (
@@ -828,6 +1186,14 @@ def translate_chunks(
             else None
         ),
         "models_used": sorted(models_used),
+        "requests_per_model": {m: c for m, c in fallback_manager.requests_per_model.items() if c > 0},
+        "tokens_per_model": {m: tok for m, tok in fallback_manager.tokens_per_model.items() if tok["total_tokens"] > 0},
+        "total_request_attempts": fallback_manager.total_request_attempts,
+        "fallback_occurred": len(fallback_manager.fallback_events) > 0,
+        "fallback_events": fallback_manager.fallback_events,
+        "model_status": fallback_manager.model_status,
+        "final_models_by_chunk": final_models_by_chunk,
+        "model_usage_summary": model_usage_summary,
         "elapsed_seconds": round(elapsed_seconds, 2),
         "translated_chunks": translated_count,
         "failed_chunks": failed_count,
@@ -856,14 +1222,19 @@ def _print_translation_summary(summary: Dict[str, Any]) -> None:
         if total_tok is not None else "unavailable"
     )
 
+    reqs_str = ", ".join(f"{m}: {c}" for m, c in summary.get("requests_per_model", {}).items()) or "none"
+
     print(
         f"\n[TRANSLATION_SUMMARY]\n"
         f"  Chunks: {summary['translated_chunks']}/{summary['total_chunks']} translated, "
         f"{summary['failed_chunks']} failed\n"
-        f"  API calls: {summary['total_api_calls']}\n"
+        f"  Total API attempts: {summary['total_api_calls']}\n"
+        f"  Requests per model: {reqs_str}\n"
         f"  Tokens: {tok_str}\n"
+        f"  Fallback occurred: {summary.get('fallback_occurred', False)}\n"
         f"  Models used: {', '.join(summary['models_used']) or 'unknown'}\n"
         f"  Footnotes batched: {summary['footnotes_batched']}\n"
+        f"  Cache hits: {summary.get('cache_hits', 0)}\n"
         f"  Elapsed: {summary['elapsed_seconds']}s\n",
         file=sys.stderr,
     )
@@ -873,7 +1244,6 @@ def _print_translation_summary(summary: Dict[str, Any]) -> None:
 # Single-Request Translation Mode (experimental)
 # ---------------------------------------------------------------------------
 
-# Estimated safe input token limit for single-request mode
 _SINGLE_REQUEST_MAX_INPUT_CHARS = 12000  # ~3000 tokens
 _SINGLE_REQUEST_MIN_OUTPUT_TOKENS = 4096
 
@@ -883,31 +1253,7 @@ def translate_document_single_request(
     api_key: Optional[str] = None,
     model: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """Experimental: Translate an entire (short) document in one API call.
-
-    Instead of per-chunk requests, sends all document text in a single call with
-    structured output instructions mapping source paragraph IDs to translations.
-
-    Advantages:
-    - Fewer API calls for short documents.
-    - Better cross-paragraph context for the model.
-
-    Limitations:
-    - Only suitable for documents under ~12,000 chars (~3,000 input tokens).
-    - Output token limit is still 4,096 — long documents may be truncated.
-    - Single point of failure: one error fails the entire document.
-    - Does not guarantee formatting preservation.
-    - Cannot claim to bypass API quota — one call still consumes tokens.
-
-    Args:
-        chunked_doc: Output from chunk_document().
-        api_key: Gemini API key.
-        model: Model name override.
-
-    Returns:
-        Dict with translated chunks and api_usage summary.
-        On size rejection, returns success=False with an explanatory error.
-    """
+    """Experimental: Translate an entire (short) document in one API call."""
     start_time = time.time()
 
     if not isinstance(chunked_doc, dict) or not chunked_doc.get("success"):
@@ -940,7 +1286,6 @@ def translate_document_single_request(
     model_name = model or _get_model_name()
     chunks = chunked_doc.get("chunks", [])
 
-    # Build combined text with paragraph ID markers
     all_text_parts: List[str] = []
     chunk_ids = []
     total_chars = 0
@@ -954,8 +1299,7 @@ def translate_document_single_request(
         chunk_ids.append(cid)
         total_chars += len(text)
 
-    # Estimate token count
-    estimated_input_tokens = _estimate_tokens("\n\n".join(all_text_parts)) + 200  # +200 for prompt
+    estimated_input_tokens = _estimate_tokens("\n\n".join(all_text_parts)) + 200
 
     if total_chars > _SINGLE_REQUEST_MAX_INPUT_CHARS:
         return {
@@ -1001,7 +1345,6 @@ def translate_document_single_request(
             "single_request_mode": True,
         }
 
-    # Parse response by [PARA_N] markers
     import re as _re
     para_pattern = _re.compile(r"\[PARA_(\d+)\]\s*")
     para_blocks = para_pattern.split(raw_response)
@@ -1017,7 +1360,6 @@ def translate_document_single_request(
             pass
         i += 2
 
-    # Detect possible truncation
     missing_ids = [cid for cid in chunk_ids if cid not in translated_map]
     truncation_warning = None
     if missing_ids:
@@ -1027,7 +1369,6 @@ def translate_document_single_request(
         )
         print(f"[TRUNCATION_WARNING] {truncation_warning}", file=sys.stderr)
 
-    # Build result
     result = copy.deepcopy(chunked_doc)
     result_chunks: List[Dict[str, Any]] = result.get("chunks", [])
     translated_count = 0
@@ -1074,5 +1415,3 @@ def translate_document_single_request(
     result["truncation_warning"] = truncation_warning
 
     return result
-
-
