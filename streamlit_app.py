@@ -228,7 +228,12 @@ def process_document_pipeline(
 
         # 4. Export to DOCX
         try:
-            export_to_docx(translated_doc, output_temp_path, mode=export_mode)
+            export_to_docx(
+                translated_doc,
+                output_temp_path,
+                mode=export_mode,
+                original_docx_path=input_temp_path if ext_lower == ".docx" else None,
+            )
             with open(output_temp_path, "rb") as f:
                 docx_bytes = f.read()
         except Exception as exc:

@@ -223,11 +223,15 @@ def export_to_docx(
     translated_result: Dict[str, Any],
     output_path: str,
     mode: str = "translated_only",
+    original_docx_path: Optional[str] = None,
 ) -> str:
     """Export translated document chunks into a formatted DOCX document.
 
     Preserves chunk reading order, paragraph structure, reconstructed table rows,
     and associated footnotes (as numbered endnotes).
+
+    When original_docx_path is provided (or present in translated_result['original_docx_path']),
+    preserves original DOCX formatting in-place using src.docx_formatter.
 
     Args:
         translated_result: Output dictionary from translate_chunks() in src/translator.py.
@@ -237,12 +241,15 @@ def export_to_docx(
               original text marked with a warning header.
             - "side_by_side": Output both original and translated text in alternating
               labeled paragraphs.
+        original_docx_path: Optional path to the original source DOCX file for
+            in-place formatting preservation.
 
     Returns:
         The output_path string where the document was saved.
 
     Raises:
-        ValueError: If translated_result is invalid, failed, or mode is unsupported.
+        ValueError: If translated_result is invalid, failed, mode is unsupported,
+            or original_docx_path is specified but does not exist.
     """
     # 1. Validate inputs
     if not isinstance(translated_result, dict):
@@ -265,10 +272,24 @@ def export_to_docx(
     if not isinstance(chunks, list):
         raise ValueError("Malformed translated_result: 'chunks' must be a list.")
 
-    # 2. Initialize DOCX document
+    # 2. Check for in-place formatting preservation using original DOCX source
+    orig_path = original_docx_path or translated_result.get("original_docx_path")
+    if orig_path:
+        if not os.path.exists(orig_path):
+            raise ValueError(f"Original DOCX file not found: '{orig_path}'")
+        from src.docx_formatter import export_docx_with_formatting
+        saved_path, _ = export_docx_with_formatting(
+            original_docx_path=orig_path,
+            translated_result=translated_result,
+            output_path=output_path,
+            mode=mode,
+        )
+        return saved_path
+
+    # 3. Fallback: Initialize new DOCX document for plain-text rebuilding (e.g. PDF sources)
     doc = Document()
 
-    # 3. Sort chunks by chunk_id to guarantee sequential document order
+    # 4. Sort chunks by chunk_id to guarantee sequential document order
     sorted_chunks = sorted(chunks, key=lambda c: c.get("chunk_id", 0))
 
     # 4. Process each chunk

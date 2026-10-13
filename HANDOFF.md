@@ -165,7 +165,6 @@ Open in browser at: `http://localhost:8501`
 | `test_exporter.py` | 17 | ✅ All pass (translated_only & side_by_side, table reconstruction, endnotes) |
 | `test_web_app.py` | 13 | ✅ All pass (pipeline runs, chunk estimator, timer formatting, timeout/error handling) |
 | **Total** | **95** | ✅ All pass |
-
 ---
 
 ## Ready-to-Copy Prompt for Next AI Agent
