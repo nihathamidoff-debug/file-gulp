@@ -2,8 +2,13 @@
 <html lang="az">
 <head>
 <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>FileGulp — Akademik & Hüquqi Sənəd Tərcüməçisi</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="FileGulp" />
+<meta name="format-detection" content="telephone=no" />
+<meta name="theme-color" content="#0a0f1d" />
+<title>FileGulp — Akademik &amp; Hüquqi Sənəd Tərcüməçisi</title>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
 
@@ -1402,16 +1407,334 @@ body::before {
   50%      { box-shadow: 0 0 16px rgba(255, 117, 39, 0.8); }
 }
 
-@media (max-width: 900px) {
+/* ═══════════════════════════════════════════════════════════════
+   MOBILE & iOS OPTIMIZATIONS (Apple HIG, iPhone & Mobile Touch)
+═══════════════════════════════════════════════════════════════ */
+@media (max-width: 860px) {
+  /* iOS Safe Area & Page Shell */
+  html {
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .app-container {
+    padding: 0 16px calc(24px + env(safe-area-inset-bottom, 0px)) !important;
+    min-height: 100vh;
+  }
+
+  .top-header {
+    padding: 14px 4px 18px !important;
+  }
+
+  .brand-logo-text {
+    font-size: 1.25rem !important;
+  }
+
+  .header-actions-pill {
+    padding: 6px 12px !important;
+  }
+
+  .header-divider-line {
+    margin-bottom: 22px !important;
+  }
+
+  /* STAGE VIEWPORT & GRID */
+  .stage-viewport {
+    min-height: auto !important;
+    padding: 0 !important;
+  }
+
   .layout-grid {
     flex-direction: column !important;
+    gap: 20px !important;
   }
+
+  /* ── STAGE 1 ON MOBILE ── */
   .state-stage-1 #card-left,
-  .state-stage-1 #card-right,
-  .state-stage-2 #card-left,
+  .state-stage-1 #card-right {
+    flex: 1 1 100% !important;
+    max-width: 100% !important;
+    min-height: auto !important;
+    width: 100% !important;
+  }
+
+  /* Welcome Card on Mobile */
+  .left-card-inner {
+    padding: 26px 20px !important;
+  }
+
+  .welcome-heading-title {
+    font-size: 1.65rem !important;
+    letter-spacing: -0.025em !important;
+  }
+
+  .clean-info-paragraph {
+    font-size: 0.88rem !important;
+    line-height: 1.6 !important;
+    margin-bottom: 16px !important;
+  }
+
+  .clean-info-bullets {
+    gap: 8px !important;
+  }
+
+  .clean-info-bullets li {
+    font-size: 0.82rem !important;
+  }
+
+  .clean-security-notice {
+    margin-top: 20px !important;
+    padding-top: 14px !important;
+  }
+
+  /* Upload Card on Mobile */
+  .state-stage-1 #card-right {
+    margin-top: 24px !important; /* Space for mascot shelf */
+  }
+
+  .right-card-inner {
+    padding: 26px 18px !important;
+  }
+
+  .mascot-shelf-anchor {
+    top: -34px !important;
+  }
+
+  .mascot-svg {
+    width: 78px !important;
+    height: 78px !important;
+  }
+
+  .stage1-upload-title {
+    font-size: 1.2rem !important;
+    margin-top: 22px !important;
+    margin-bottom: 14px !important;
+  }
+
+  .dropzone-box {
+    min-height: 190px !important;
+    padding: 26px 16px !important;
+    border-radius: 18px !important;
+  }
+
+  .dropzone-text-prompt {
+    font-size: 0.95rem !important;
+  }
+
+  .file-detected-banner {
+    padding: 12px 14px !important;
+    margin-top: 14px !important;
+  }
+
+  .file-title-name {
+    max-width: 160px !important;
+  }
+
+  .btn-start-translation {
+    margin-top: 14px !important;
+    padding: 14px !important;
+    font-size: 0.95rem !important;
+  }
+
+  /* ── STAGE 2 ON MOBILE ── */
+  .state-stage-2 #card-left {
+    flex: 0 0 auto !important;
+    max-width: 100% !important;
+    width: 100% !important;
+    min-height: 175px !important;
+    padding: 0 !important;
+  }
+
+  .state-stage-2 #card-left .left-card-inner {
+    padding: 20px 16px !important;
+  }
+
+  .stage2-left-content {
+    height: 175px !important;
+    gap: 12px !important;
+  }
+
+  .stage2-mascot-rig {
+    width: 110px !important;
+    height: 110px !important;
+  }
+
+  .orbit-ring-outer {
+    width: 100px !important;
+    height: 100px !important;
+  }
+
+  .orbit-ring-inner {
+    width: 76px !important;
+    height: 76px !important;
+  }
+
+  .hologram-platform {
+    width: 80px !important;
+    height: 20px !important;
+  }
+
+  .stage2-mascot-float svg {
+    width: 72px !important;
+    height: 72px !important;
+  }
+
+  .stage2-processing-title {
+    font-size: 0.95rem !important;
+  }
+
   .state-stage-2 #card-right {
     flex: 1 1 100% !important;
     max-width: 100% !important;
+    width: 100% !important;
+    min-height: auto !important;
+  }
+
+  .dashboard-main-heading {
+    font-size: 1.35rem !important;
+    margin-bottom: 12px !important;
+  }
+
+  .steps-checklist-table {
+    padding: 16px 14px !important;
+    gap: 10px !important;
+    border-radius: 16px !important;
+  }
+
+  .step-row-item {
+    font-size: 0.85rem !important;
+    gap: 8px !important;
+  }
+
+  .step-status-tag {
+    font-size: 0.75rem !important;
+    padding: 3px 8px !important;
+  }
+
+  .metrics-box-card {
+    padding: 16px 14px !important;
+    border-radius: 16px !important;
+  }
+
+  .metrics-row-top,
+  .metrics-row-middle {
+    font-size: 0.84rem !important;
+  }
+
+  .progress-bar-track {
+    height: 10px !important;
+  }
+
+  /* ── STAGE 3 ON MOBILE ── */
+  .layout-grid.state-stage-3 {
+    margin-top: 0 !important;
+    padding-top: 4px !important;
+  }
+
+  .state-stage-3 #card-right {
+    max-width: 100% !important;
+    width: 100% !important;
+    padding: 0 !important;
+  }
+
+  .state-stage-3 .right-card-inner {
+    padding: 24px 18px 20px !important;
+  }
+
+  .stage3-heading {
+    font-size: 1.6rem !important;
+    margin-bottom: 16px !important;
+  }
+
+  .stage3-doc-preview-wrapper {
+    margin-top: 24px !important;
+    margin-bottom: 16px !important;
+  }
+
+  .stage3-mascot-perch svg {
+    width: 58px !important;
+    height: 58px !important;
+  }
+
+  .stage3-doc-card {
+    padding: 14px 16px !important;
+    gap: 12px !important;
+    border-radius: 16px !important;
+  }
+
+  .stage3-doc-name-title {
+    font-size: 0.95rem !important;
+  }
+
+  .stage3-doc-subtext {
+    font-size: 0.76rem !important;
+  }
+
+  .stage3-actions-row {
+    gap: 10px !important;
+    margin-bottom: 16px !important;
+  }
+
+  .btn-stage3-action {
+    padding: 12px 14px !important;
+    font-size: 0.9rem !important;
+    border-radius: 12px !important;
+    min-height: 48px !important;
+  }
+
+  .stage3-restart-bar {
+    flex-direction: column !important;
+    gap: 8px !important;
+    font-size: 0.82rem !important;
+  }
+
+  .btn-restart-pill {
+    width: 100% !important;
+    padding: 10px !important;
+  }
+
+  /* ── MODALS ON MOBILE (iOS Sheet Style) ── */
+  .modal-layer {
+    padding: 12px !important;
+    align-items: flex-end !important; /* Slide up from bottom on iPhone */
+  }
+
+  .modal-content-card {
+    width: 100% !important;
+    max-width: 100% !important;
+    padding: 24px 18px calc(24px + env(safe-area-inset-bottom, 0px)) !important;
+    border-radius: 24px 24px 16px 16px !important;
+    margin-bottom: 0 !important;
+    animation: slideUpFade 0.3s cubic-bezier(0.16, 1, 0.3, 1) both !important;
+  }
+
+  .modal-preview-card {
+    max-height: 85vh !important;
+  }
+
+  .preview-text-scrollbox {
+    max-height: 48vh !important;
+    padding: 14px 12px !important;
+    font-size: 0.88rem !important;
+    -webkit-overflow-scrolling: touch !important;
+  }
+
+  /* Prevent iOS automatic input zoom (must be >= 16px) */
+  .modal-input-field {
+    font-size: 16px !important;
+    padding: 13px 14px !important;
+  }
+
+  /* ── DRAWER ON MOBILE ── */
+  .drawer-sidebar {
+    width: min(320px, 84vw) !important;
+    padding: 24px 18px calc(24px + env(safe-area-inset-bottom, 0px)) !important;
   }
 }
 </style>
