@@ -1461,10 +1461,10 @@ body::before {
       <section class="glass-panel" id="card-left">
         <div class="left-card-inner">
 
-          <!-- STAGE 1 LEFT VIEW: Xoş gəldiniz Nihat -->
+          <!-- STAGE 1 LEFT VIEW: Dynamic Welcome -->
           <div class="stage1-welcome-view">
             <h2 class="welcome-heading-title" id="welcome-title-label">
-              Xoş gəldiniz <span class="nick" id="user-nickname-slot">Nihat</span>
+              Xoş gəldiniz<span class="nick" id="user-nickname-slot"></span>
             </h2>
 
             <!-- Boxsuz, başlıqsız, qısa və aydın məlumat mətni -->
@@ -1772,7 +1772,7 @@ body::before {
     <button class="modal-close-btn" data-close="modal-account">✕</button>
     <h3 class="modal-header-title">Hesaba Giriş / Qeydiyyat</h3>
     <p class="modal-desc">Sənədlərinizi idarə etmək üçün adınızı daxil edin:</p>
-    <input type="text" class="modal-input-field" placeholder="Adınız (məs: Nihat)" id="inp-acc-name" value="Nihat" />
+    <input type="text" class="modal-input-field" placeholder="Adınız (məs: Nihat)" id="inp-acc-name" value="" />
     <input type="email" class="modal-input-field" placeholder="E-poçt ünvanı (istəyə bağlı)" id="inp-acc-email" />
     <button class="btn-modal-action" id="btn-save-account">Yadda Saxla</button>
   </div>
@@ -1909,7 +1909,7 @@ body::before {
     const userQuery = urlParams.get('user') || urlParams.get('name') || urlParams.get('account');
     const storedUser = localStorage.getItem('user_nickname');
 
-    let detectedName = userQuery || storedUser || 'Nihat';
+    let detectedName = userQuery || storedUser || '';
 
     if (detectedName && detectedName.includes('@')) {
       detectedName = detectedName.split('@')[0];
@@ -1918,9 +1918,13 @@ body::before {
     detectedName = detectedName.replace(/[{}]/g, '').trim();
 
     if (detectedName) {
-      DOM.userNicknameSlot.textContent = detectedName; // "Xoş gəldiniz Nihat"
+      DOM.userNicknameSlot.textContent = ` ${detectedName}`; // e.g., "Xoş gəldiniz Nihat"
+      const inp = document.getElementById('inp-acc-name');
+      if (inp) inp.value = detectedName;
     } else {
-      DOM.userNicknameSlot.textContent = '';
+      DOM.userNicknameSlot.textContent = ''; // Clean "Xoş gəldiniz"
+      const inp = document.getElementById('inp-acc-name');
+      if (inp) inp.value = '';
     }
   }
 
@@ -2317,7 +2321,10 @@ body::before {
       const nameInp = document.getElementById('inp-acc-name').value.trim();
       if (nameInp) {
         localStorage.setItem('user_nickname', nameInp);
-        DOM.userNicknameSlot.textContent = nameInp; // No curly braces
+        DOM.userNicknameSlot.textContent = ` ${nameInp}`;
+      } else {
+        localStorage.removeItem('user_nickname');
+        DOM.userNicknameSlot.textContent = '';
       }
       document.getElementById('modal-account').classList.remove('active');
     });
