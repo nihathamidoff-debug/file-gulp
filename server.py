@@ -1,0 +1,198 @@
+"""FileGulp Web Server — connects the modern glassmorphism UI directly to the
+real document parsing, translation, and DOCX generation pipeline.
+"""
+
+import os
+import sys
+import uuid
+import time
+import asyncio
+from typing import Dict, Tuple
+from starlette.applications import Starlette
+from starlette.responses import HTMLResponse, Response, JSONResponse, StreamingResponse
+from starlette.routing import Route
+from starlette.requests import Request
+import uvicorn
+from dotenv import load_dotenv
+
+# Load environment variables (.env)
+load_dotenv()
+
+# Import the existing processing pipeline
+from streamlit_app import process_document_pipeline
+
+# In-memory storage for completed translated files ready for download
+# job_id -> (docx_bytes, output_filename, timestamp)
+DOWNLOAD_CACHE: Dict[str, Tuple[bytes, str, float]] = {}
+
+
+def format_seconds(seconds: float) -> str:
+    """Format seconds into M:SS."""
+    s = int(seconds)
+    m = s // 60
+    sec = s % 60
+    return f"{m}:{sec:02d}"
+
+
+async def serve_index(request: Request):
+    """Serve the FileGulp HTML user interface."""
+    html_path = os.path.join(os.path.dirname(__file__), "filegulp_ui.html")
+    if not os.path.exists(html_path):
+        return HTMLResponse("<h1>filegulp_ui.html tapılmadı.</h1>", status_code=404)
+    with open(html_path, "r", encoding="utf-8") as f:
+        content = f.read()
+    return HTMLResponse(content)
+
+
+async def handle_translate(request: Request):
+    """Handle document translation stream via Server-Sent Events (SSE)."""
+    form = await request.form()
+    uploaded_file = form.get("file")
+
+    if not uploaded_file:
+        return JSONResponse({"error": "Fayl seçilməyib."}, status_code=400)
+
+    filename = uploaded_file.filename
+    file_bytes = await uploaded_file.read()
+
+    job_id = str(uuid.uuid4())
+    start_time = time.time()
+
+    async def event_generator():
+        queue: asyncio.Queue = asyncio.Queue()
+        loop = asyncio.get_running_loop()
+
+        def progress_callback(chunk_idx: int, total_chunks: int, chunk_text: str):
+            """Sync callback invoked per chunk by the translation engine."""
+            now = time.time()
+            elapsed = now - start_time
+            total_chunks_safe = max(1, total_chunks)
+            pct = min(98, max(5, int((chunk_idx / total_chunks_safe) * 100)))
+
+            if pct > 0:
+                est_total = (elapsed / pct) * 100
+                rem_sec = max(0, int(est_total - elapsed))
+                rem_m = rem_sec // 60
+                rem_s = rem_sec % 60
+                rem_str = f"{rem_m} daq {rem_s} san" if rem_m > 0 else f"{rem_s} san"
+            else:
+                rem_str = "Hesablanır..."
+
+            msg = {
+                "type": "progress",
+                "percent": pct,
+                "chunk": chunk_idx,
+                "total_chunks": total_chunks,
+                "elapsed": format_seconds(elapsed),
+                "total_estimated": format_seconds(elapsed + 30),
+                "remaining": rem_str,
+                "analysis_time": "0:15",
+            }
+            loop.call_soon_threadsafe(queue.put_nowait, msg)
+
+        # Run pipeline in a separate thread to prevent blocking the event loop
+        def run_sync_pipeline():
+            return process_document_pipeline(
+                file_bytes=file_bytes,
+                filename=filename,
+                progress_callback=progress_callback,
+            )
+
+        task = asyncio.create_task(asyncio.to_thread(run_sync_pipeline))
+
+        # Initial event: upload received
+        initial_msg = {
+            "type": "progress",
+            "percent": 8,
+            "chunk": 0,
+            "total_chunks": 1,
+            "elapsed": "0:02",
+            "total_estimated": "1:00",
+            "remaining": "58 san",
+            "analysis_time": "0:05",
+        }
+        yield f"data: {json_dumps(initial_msg)}\n\n"
+
+        while not task.done():
+            try:
+                msg = await asyncio.wait_for(queue.get(), timeout=0.6)
+                yield f"data: {json_dumps(msg)}\n\n"
+            except asyncio.TimeoutError:
+                pass
+
+        # Pipeline finished
+        result = await task
+        if result.get("success"):
+            docx_bytes = result.get("docx_bytes")
+            out_filename = result.get("output_filename") or f"{os.path.splitext(filename)[0]}_az.docx"
+            DOWNLOAD_CACHE[job_id] = (docx_bytes, out_filename, time.time())
+
+            # Extract preview text from translated_doc
+            translated_doc = result.get("translated_doc") or {}
+            chunks = translated_doc.get("chunks") or []
+            preview_paragraphs = [c.get("translated_text", "") for c in chunks if c.get("translated_text")]
+            preview_text = "\n\n".join(preview_paragraphs) if preview_paragraphs else ""
+
+            complete_msg = {
+                "type": "complete",
+                "filename": out_filename,
+                "download_url": f"/api/download/{job_id}",
+                "preview_text": preview_text,
+            }
+            yield f"data: {json_dumps(complete_msg)}\n\n"
+        else:
+            err_msg = {
+                "type": "error",
+                "error": result.get("error") or "Tərcümə zamanı xəta baş verdi.",
+            }
+            yield f"data: {json_dumps(err_msg)}\n\n"
+
+    return StreamingResponse(event_generator(), media_type="text/event-stream")
+
+
+def json_dumps(obj: dict) -> str:
+    """Helper to dump JSON string."""
+    import json
+    return json.dumps(obj, ensure_ascii=False)
+
+
+async def handle_download(request: Request):
+    """Download the completed DOCX file."""
+    job_id = request.path_params.get("job_id")
+    file_info = DOWNLOAD_CACHE.get(job_id)
+
+    if not file_info or not file_info[0]:
+        return HTMLResponse("<h3>Fayl tapılmadı və ya müddəti bitib.</h3>", status_code=404)
+
+    docx_bytes, filename, _ = file_info
+    return Response(
+        docx_bytes,
+        media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+# Clean up files older than 2 hours from memory
+def cleanup_old_files():
+    now = time.time()
+    for jid in list(DOWNLOAD_CACHE.keys()):
+        if now - DOWNLOAD_CACHE[jid][2] > 7200:
+            del DOWNLOAD_CACHE[jid]
+
+
+routes = [
+    Route("/", serve_index, methods=["GET"]),
+    Route("/api/translate", handle_translate, methods=["POST"]),
+    Route("/api/download/{job_id}", handle_download, methods=["GET"]),
+]
+
+app = Starlette(debug=False, routes=routes)
+
+if __name__ == "__main__":
+    host = "127.0.0.1"
+    port = 8000
+    print(f"\n=======================================================")
+    print(f"🚀 FileGulp Server Başladılır!")
+    print(f"🌐 Vebsayta daxil olmaq üçün link: http://{host}:{port}")
+    print(f"=======================================================\n")
+    uvicorn.run(app, host=host, port=port, log_level="info")

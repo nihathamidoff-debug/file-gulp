@@ -8,7 +8,7 @@ Key Features & Resilience:
 - Production Fallback Cascade: Configurable model sequence starting with
   gemini-3.8-flash and cascading through 11 models on rate limits, quota exhaustion,
   or model unavailability.
-- Per-Model Request Limits: Configurable internal limits (default: 5 requests per model
+- Per-Model Request Limits: Configurable internal limits (default: 7 requests per model
   per run) to balance load across models while handling Google's quota independently.
 - Lightweight Terminology Memory: Document-level glossary tracking ensuring consistent
   legal terminology across chunks without heavy RAG overhead.
@@ -24,6 +24,8 @@ import os
 import sys
 import time
 import copy
+import random
+import re
 import traceback
 from typing import Any, Callable, Dict, List, Optional, Tuple, Set
 
@@ -215,7 +217,7 @@ class TerminologyMemory:
 
 
 class ModelFallbackManager:
-    """Manages model cascade order, per-model request quotas, retry attempts, and usage."""
+    """Manages model cascade order, per-model request quotas, retry attempts, circuit breaking, and usage."""
 
     def __init__(
         self,
@@ -235,34 +237,124 @@ class ModelFallbackManager:
             self.max_requests_per_model = max_requests_per_model
         else:
             try:
-                self.max_requests_per_model = int(os.environ.get("GEMINI_MAX_REQUESTS_PER_MODEL", "5"))
+                self.max_requests_per_model = int(os.environ.get("GEMINI_MAX_REQUESTS_PER_MODEL", "7"))
             except ValueError:
-                self.max_requests_per_model = 5
+                self.max_requests_per_model = 7
 
-        self.requests_per_model: Dict[str, int] = {m: 0 for m in self.models}
+        # Separate counters per model
+        self.successful_requests: Dict[str, int] = {m: 0 for m in self.models}
+        self.failed_attempts: Dict[str, int] = {m: 0 for m in self.models}
+        self.retries: Dict[str, int] = {m: 0 for m in self.models}
+        self.total_attempts: Dict[str, int] = {m: 0 for m in self.models}
+        # Alias for backward compatibility
+        self.requests_per_model = self.total_attempts
+
+        # Circuit breaker: consecutive transient failures per model
+        self.consecutive_transient_failures: Dict[str, int] = {m: 0 for m in self.models}
+
+        # Token usage per model
         self.tokens_per_model: Dict[str, Dict[str, int]] = {
             m: {"prompt_tokens": 0, "candidates_tokens": 0, "total_tokens": 0} for m in self.models
         }
+
+        # Model status: "active", "quota_exhausted", "unavailable", "circuit_broken", "limit_reached"
         self.model_status: Dict[str, str] = {m: "active" for m in self.models}
         self.model_errors: Dict[str, str] = {}
         self.fallback_events: List[Dict[str, Any]] = []
-        self.total_request_attempts: int = 0
         self.current_model_idx: int = 0
+
+    @property
+    def total_request_attempts(self) -> int:
+        """Total actual API attempts across all models."""
+        return sum(self.total_attempts.values())
+
+    @property
+    def total_successful_requests(self) -> int:
+        """Total successful API requests across all models."""
+        return sum(self.successful_requests.values())
+
+    @property
+    def total_failed_attempts(self) -> int:
+        """Total failed API attempts across all models."""
+        return sum(self.failed_attempts.values())
+
+    @property
+    def total_retries(self) -> int:
+        """Total retry attempts across all models."""
+        return sum(self.retries.values())
 
     def get_eligible_models(self) -> List[str]:
         """Return currently eligible models in priority order."""
         eligible = []
-        for idx in range(self.current_model_idx, len(self.models)):
-            m = self.models[idx]
+        for m in self.models:
             # Check internal per-model limit (0 or negative means unlimited)
-            if self.max_requests_per_model > 0 and self.requests_per_model[m] >= self.max_requests_per_model:
-                if self.model_status[m] == "active":
+            if self.max_requests_per_model > 0 and self.total_attempts.get(m, 0) >= self.max_requests_per_model:
+                if self.model_status.get(m) == "active":
                     self.mark_limit_reached(m)
                 continue
-            if self.model_status[m] != "active":
+            if self.model_status.get(m) != "active":
                 continue
             eligible.append(m)
         return eligible
+
+    def record_attempt(self, model: str, is_retry: bool = False) -> None:
+        """Record an actual API attempt reaching Google GenAI."""
+        self.total_attempts[model] = self.total_attempts.get(model, 0) + 1
+        if is_retry:
+            self.retries[model] = self.retries.get(model, 0) + 1
+
+    def record_request_attempt(self, model: str, is_retry: bool = False) -> None:
+        """Backward-compatible alias for record_attempt."""
+        self.record_attempt(model, is_retry=is_retry)
+
+    def record_success(self, model: str, usage: Dict[str, Any]) -> None:
+        """Record a successful API call, update token counts, and reset circuit breaker."""
+        self.successful_requests[model] = self.successful_requests.get(model, 0) + 1
+        # Reset consecutive transient failure count on success
+        self.consecutive_transient_failures[model] = 0
+
+        if model in self.models:
+            idx = self.models.index(model)
+            self.current_model_idx = idx
+            if self.max_requests_per_model > 0 and self.total_attempts[model] >= self.max_requests_per_model:
+                self.mark_limit_reached(model)
+
+        pt = usage.get("prompt_tokens") or 0
+        ct = usage.get("candidates_tokens") or 0
+        if model in self.tokens_per_model:
+            self.tokens_per_model[model]["prompt_tokens"] += pt
+            self.tokens_per_model[model]["candidates_tokens"] += ct
+            self.tokens_per_model[model]["total_tokens"] += (pt + ct)
+
+    def record_failure(self, model: str, error_type: str, error_msg: str) -> None:
+        """Record a failed API attempt and update circuit breaker state."""
+        self.failed_attempts[model] = self.failed_attempts.get(model, 0) + 1
+
+        if error_type in ("TIMEOUT", "CONNECTION_DROPPED", "SERVICE_UNAVAILABLE"):
+            self.consecutive_transient_failures[model] = self.consecutive_transient_failures.get(model, 0) + 1
+            if self.consecutive_transient_failures[model] >= 2:
+                self.trip_circuit_breaker(
+                    model,
+                    f"2 consecutive transient failures ({error_type}: {error_msg})"
+                )
+
+    def trip_circuit_breaker(self, model: str, reason: str) -> None:
+        """Trip circuit breaker for model, skipping it for the remainder of this run."""
+        if self.model_status.get(model) not in ("quota_exhausted", "unavailable", "circuit_broken"):
+            self.model_status[model] = "circuit_broken"
+            self.model_errors[model] = reason
+            next_model = self._find_next_active(model)
+            self.fallback_events.append({
+                "from_model": model,
+                "to_model": next_model,
+                "reason": f"circuit_breaker: {reason}",
+                "timestamp": time.time(),
+            })
+            print(
+                f"[CIRCUIT_BREAKER_TRIPPED] Model '{model}' circuit breaker tripped: {reason}. "
+                f"Skipping '{model}' for remaining chunks. Moving to '{next_model}'...",
+                file=sys.stderr,
+            )
 
     def mark_quota_exhausted(self, model: str, reason: str) -> None:
         if self.model_status.get(model) != "quota_exhausted":
@@ -305,7 +397,7 @@ class ModelFallbackManager:
             self.fallback_events.append({
                 "from_model": model,
                 "to_model": next_model,
-                "reason": f"request_limit_reached ({self.max_requests_per_model} reqs)",
+                "reason": f"request_limit_reached ({self.max_requests_per_model} attempts)",
                 "timestamp": time.time(),
             })
             print(
@@ -314,23 +406,14 @@ class ModelFallbackManager:
                 file=sys.stderr,
             )
 
-    def record_request_attempt(self, model: str) -> None:
-        self.total_request_attempts += 1
-        self.requests_per_model[model] = self.requests_per_model.get(model, 0) + 1
-
-    def record_success(self, model: str, usage: Dict[str, Any]) -> None:
-        if model in self.models:
-            idx = self.models.index(model)
-            self.current_model_idx = idx
-            if self.max_requests_per_model > 0 and self.requests_per_model[model] >= self.max_requests_per_model:
-                self.mark_limit_reached(model)
-
-        pt = usage.get("prompt_tokens") or 0
-        ct = usage.get("candidates_tokens") or 0
-        if model in self.tokens_per_model:
-            self.tokens_per_model[model]["prompt_tokens"] += pt
-            self.tokens_per_model[model]["candidates_tokens"] += ct
-            self.tokens_per_model[model]["total_tokens"] += (pt + ct)
+    def get_skipped_models_with_reasons(self) -> Dict[str, str]:
+        """Return dict of models that are not active and why."""
+        skipped = {}
+        for m, status in self.model_status.items():
+            if status != "active":
+                reason = self.model_errors.get(m, status)
+                skipped[m] = f"{status}: {reason}" if reason != status else status
+        return skipped
 
     def _find_next_active(self, current_model: str) -> Optional[str]:
         found = False
@@ -340,7 +423,7 @@ class ModelFallbackManager:
                 continue
             if found:
                 if self.model_status.get(m) == "active":
-                    if self.max_requests_per_model <= 0 or self.requests_per_model.get(m, 0) < self.max_requests_per_model:
+                    if self.max_requests_per_model <= 0 or self.total_attempts.get(m, 0) < self.max_requests_per_model:
                         return m
         return None
 
@@ -460,6 +543,68 @@ def is_gemma_model(model: str) -> bool:
     return "gemma" in (model or "").lower()
 
 
+DEFAULT_MAX_RETRY_AFTER = float(os.environ.get("GEMINI_MAX_RETRY_AFTER", "5.0"))
+
+
+def _extract_retry_after(exc: Exception) -> Optional[float]:
+    """Safely extract Retry-After duration in seconds from an exception or its headers."""
+    headers = None
+    if hasattr(exc, "response") and hasattr(exc.response, "headers"):
+        headers = exc.response.headers
+    elif hasattr(exc, "headers"):
+        headers = exc.headers
+
+    if headers:
+        val = None
+        if hasattr(headers, "get"):
+            val = headers.get("retry-after") or headers.get("Retry-After")
+        if val is not None:
+            try:
+                return float(val)
+            except (ValueError, TypeError):
+                pass
+
+    if hasattr(exc, "retry_after"):
+        try:
+            return float(exc.retry_after)
+        except (ValueError, TypeError):
+            pass
+
+    err_str = str(exc).lower()
+    match = re.search(r"retry[- ]after[:\s]+(\d+(?:\.\d+)?)", err_str)
+    if match:
+        try:
+            return float(match.group(1))
+        except (ValueError, TypeError):
+            pass
+
+    return None
+
+
+def _calculate_retry_delay(
+    attempt: int,
+    exc: Optional[Exception] = None,
+    max_retry_after: float = DEFAULT_MAX_RETRY_AFTER,
+) -> float:
+    """Calculate backoff delay for retry with jitter and Retry-After support.
+
+    Attempt 1 retry (after 1st failure): ~1-2s (1.0 + uniform(0.0, 1.0))
+    Attempt 2 retry (after 2nd failure): ~3-4s (3.0 + uniform(0.0, 1.0))
+    Server-supplied Retry-After is respected up to max_retry_after.
+    """
+    if exc is not None:
+        ra = _extract_retry_after(exc)
+        if ra is not None and ra > 0:
+            return min(ra, max_retry_after)
+
+    if attempt == 1:
+        base = 1.0
+    else:
+        base = 3.0
+
+    return base + random.uniform(0.0, 1.0)
+
+
 def _classify_error(exc: Exception) -> str:
     """Classify exception into a structured error category string.
 
@@ -469,6 +614,7 @@ def _classify_error(exc: Exception) -> str:
     - "MODEL_UNAVAILABLE": Model not found or not supported (HTTP 404).
     - "RATE_LIMIT": Per-minute or daily quota exhaustion (HTTP 429).
     - "CONNECTION_DROPPED": Network socket dropped.
+    - "SERVICE_UNAVAILABLE": Service overloaded/unavailable (HTTP 503).
     - "TIMEOUT": Server timeout or deadline exceeded.
     - "OTHER": Non-retryable error (bad request, invalid parameter, etc.).
     """
@@ -511,10 +657,15 @@ def _classify_error(exc: Exception) -> str:
     )):
         return "CONNECTION_DROPPED"
 
-    # 6. Transient server errors and timeouts
-    if status_code in (500, 502, 503, 504) or isinstance(exc, TimeoutError) or any(kw in err_str for kw in (
-        "503", "500", "502", "504", "timeout", "timed out",
-        "deadline exceeded", "unavailable",
+    # 6. Service unavailable / Overloaded (HTTP 503, 502, 504)
+    if status_code in (502, 503, 504) or any(kw in err_str for kw in (
+        "503", "service unavailable", "overloaded", "server is temporarily overloaded", "temporarily unavailable",
+    )):
+        return "SERVICE_UNAVAILABLE"
+
+    # 7. Transient server errors and timeouts
+    if status_code in (500,) or isinstance(exc, TimeoutError) or any(kw in err_str for kw in (
+        "500", "timeout", "timed out", "deadline exceeded", "unavailable",
     )):
         return "TIMEOUT"
 
@@ -582,12 +733,21 @@ def _call_api(
     last_error_type: str = "OTHER"
 
     for target_model in models_to_try:
-        delay = RETRY_BASE_DELAY
+        if manager.model_status.get(target_model) != "active":
+            continue
+        if manager.max_requests_per_model > 0 and manager.total_attempts.get(target_model, 0) >= manager.max_requests_per_model:
+            manager.mark_limit_reached(target_model)
+            continue
+
         is_gemma = is_gemma_model(target_model)
 
         for attempt in range(1, MAX_RETRIES + 1):
+            if manager.max_requests_per_model > 0 and manager.total_attempts.get(target_model, 0) >= manager.max_requests_per_model:
+                manager.mark_limit_reached(target_model)
+                break
+
             _enforce_rate_limit(target_model)
-            manager.record_request_attempt(target_model)
+            manager.record_attempt(target_model, is_retry=(attempt > 1))
 
             try:
                 if is_gemma:
@@ -621,6 +781,7 @@ def _call_api(
                 last_exc = exc
                 error_type = _classify_error(exc)
                 last_error_type = error_type
+                manager.record_failure(target_model, error_type, str(exc))
 
                 if error_type == "SYSTEM_INSTRUCTION_UNSUPPORTED" and not is_gemma:
                     print(
@@ -646,14 +807,20 @@ def _call_api(
                     manager.mark_quota_exhausted(target_model, str(exc))
                     break  # Move to next model immediately
 
-                elif error_type in ("CONNECTION_DROPPED", "TIMEOUT"):
+                elif error_type in ("CONNECTION_DROPPED", "TIMEOUT", "SERVICE_UNAVAILABLE"):
                     print(
                         f"[{error_type}] Model '{target_model}' transient error (attempt {attempt}/{MAX_RETRIES}): {exc}",
                         file=sys.stderr,
                     )
-                    if attempt < 2:  # Bounded retry on same model
+                    if manager.model_status.get(target_model) == "circuit_broken":
+                        break
+
+                    if attempt < MAX_RETRIES:
+                        if manager.max_requests_per_model > 0 and manager.total_attempts.get(target_model, 0) >= manager.max_requests_per_model:
+                            manager.mark_limit_reached(target_model)
+                            break
+                        delay = _calculate_retry_delay(attempt, exc=exc)
                         time.sleep(delay)
-                        delay *= 2
                         continue
                     else:
                         print(
@@ -685,12 +852,16 @@ def _call_api(
         raise ConnectionDroppedError(
             f"[CONNECTION_DROPPED] Network connection dropped across all models ({manager.models}): {last_exc}"
         ) from last_exc
-    elif last_error_type == "TIMEOUT":
+    elif last_error_type in ("TIMEOUT", "SERVICE_UNAVAILABLE"):
         raise TranslationTimeoutError(
-            f"[CONNECTION_TIMEOUT] Requests timed out across all models ({manager.models}): {last_exc}"
+            f"[CONNECTION_TIMEOUT] Requests timed out or service unavailable across all models ({manager.models}): {last_exc}"
         ) from last_exc
 
-    raise last_exc  # type: ignore[misc]
+    if last_exc is not None:
+        raise last_exc
+    raise TranslationRateLimitExceeded(
+        f"[ALL_MODELS_EXHAUSTED] All eligible models in fallback chain ({manager.models}) are exhausted or reached request limits."
+    )
 
 
 def _translate_text(
@@ -803,6 +974,76 @@ def _translate_body_with_footnotes(
     return translated_body, translated_footnotes, usage
 
 
+def _build_api_usage_summary(
+    fallback_manager: ModelFallbackManager,
+    total_prompt_tokens: int,
+    total_candidates_tokens: int,
+    models_used: Set[str],
+    final_models_by_chunk: Dict[int, str],
+    failed_chunk_ids: List[int],
+    translated_count: int,
+    failed_count: int,
+    total_chunks: int,
+    batch_footnotes: bool,
+    translate_footnotes: bool,
+    cache_hits: int,
+    start_time: float,
+) -> Dict[str, Any]:
+    """Build a comprehensive API usage and fallback tracking summary."""
+    elapsed_seconds = round(time.time() - start_time, 2)
+    total_tokens = (
+        (total_prompt_tokens + total_candidates_tokens)
+        if (total_prompt_tokens > 0 or total_candidates_tokens > 0)
+        else None
+    )
+
+    per_model_stats = {}
+    for m in fallback_manager.models:
+        per_model_stats[m] = {
+            "successful_requests": fallback_manager.successful_requests.get(m, 0),
+            "failed_attempts": fallback_manager.failed_attempts.get(m, 0),
+            "retries": fallback_manager.retries.get(m, 0),
+            "total_attempts": fallback_manager.total_attempts.get(m, 0),
+            "status": fallback_manager.model_status.get(m, "active"),
+            "tokens": fallback_manager.tokens_per_model.get(m, {
+                "prompt_tokens": 0, "candidates_tokens": 0, "total_tokens": 0
+            }),
+        }
+
+    model_usage_summary = {}
+    for m in final_models_by_chunk.values():
+        if m and m != "none":
+            model_usage_summary[m] = model_usage_summary.get(m, 0) + 1
+
+    return {
+        "total_api_calls": fallback_manager.total_request_attempts,
+        "total_successful_requests": fallback_manager.total_successful_requests,
+        "total_failed_attempts": fallback_manager.total_failed_attempts,
+        "total_retries": fallback_manager.total_retries,
+        "total_prompt_tokens": total_prompt_tokens if total_prompt_tokens > 0 else None,
+        "total_candidates_tokens": total_candidates_tokens if total_candidates_tokens > 0 else None,
+        "total_tokens": total_tokens,
+        "models_used": sorted(models_used),
+        "models_skipped": fallback_manager.get_skipped_models_with_reasons(),
+        "failed_chunk_ids": list(failed_chunk_ids),
+        "requests_per_model": {m: c for m, c in fallback_manager.requests_per_model.items() if c > 0},
+        "tokens_per_model": {m: tok for m, tok in fallback_manager.tokens_per_model.items() if tok["total_tokens"] > 0},
+        "per_model_stats": per_model_stats,
+        "total_request_attempts": fallback_manager.total_request_attempts,
+        "fallback_occurred": len(fallback_manager.fallback_events) > 0,
+        "fallback_events": fallback_manager.fallback_events,
+        "model_status": fallback_manager.model_status,
+        "final_models_by_chunk": final_models_by_chunk,
+        "model_usage_summary": model_usage_summary,
+        "elapsed_seconds": elapsed_seconds,
+        "translated_chunks": translated_count,
+        "failed_chunks": failed_count,
+        "total_chunks": total_chunks,
+        "footnotes_batched": batch_footnotes and translate_footnotes,
+        "cache_hits": cache_hits,
+    }
+
+
 # ---------------------------------------------------------------------------
 # Public API
 # ---------------------------------------------------------------------------
@@ -833,7 +1074,7 @@ def translate_chunks(
         retry_failed_only: If True, only re-translate chunks where status=="failed".
         progress_callback: Optional callback func(chunk_idx, total_chunks, status_text).
         timeout_seconds: Maximum total duration in seconds before aborting cleanly.
-        max_requests_per_model: Max API requests permitted per model per run (default: 5).
+        max_requests_per_model: Max API requests permitted per model per run (default: 7).
         fallback_models: Optional list of fallback model IDs to use.
         glossary: Optional dictionary of domain/user approved term mappings.
 
@@ -906,6 +1147,7 @@ def translate_chunks(
     chunk_cache: Dict[Tuple[str, str, str, Tuple], Tuple[str, List[Dict[str, Any]], str]] = {}
     footnote_cache: Dict[Tuple[str, str], str] = {}
     cache_hits = 0
+    failed_chunk_ids: List[int] = []
 
     def _accumulate_usage(usage: Dict[str, Any]) -> None:
         nonlocal total_prompt_tokens, total_candidates_tokens
@@ -926,9 +1168,31 @@ def translate_chunks(
                 f"[TRANSLATION_TIMEOUT] Job exceeded timeout threshold of {timeout_seconds}s.",
                 file=sys.stderr,
             )
-            raise TranslationTimeoutError(
+            exc = TranslationTimeoutError(
                 f"Translation job timed out after {timeout_seconds} seconds."
             )
+            result["translated_chunk_count"] = translated_count
+            result["failed_chunk_count"] = failed_count
+            result["failed_chunk_ids"] = list(failed_chunk_ids)
+            result["success"] = False
+            result["error"] = str(exc)
+            result["api_usage"] = _build_api_usage_summary(
+                fallback_manager=fallback_manager,
+                total_prompt_tokens=total_prompt_tokens,
+                total_candidates_tokens=total_candidates_tokens,
+                models_used=models_used,
+                final_models_by_chunk=final_models_by_chunk,
+                failed_chunk_ids=failed_chunk_ids,
+                translated_count=translated_count,
+                failed_count=failed_count,
+                total_chunks=total_chunks,
+                batch_footnotes=batch_footnotes,
+                translate_footnotes=translate_footnotes,
+                cache_hits=cache_hits,
+                start_time=start_time,
+            )
+            exc.partial_result = result
+            raise exc
 
         chunk_id = chunk.get("chunk_id", idx + 1)
 
@@ -1058,31 +1322,62 @@ def translate_chunks(
             chunk["status"] = "failed"
             chunk["translation_error"] = str(exc)
             failed_count += 1
+            if chunk_id not in failed_chunk_ids:
+                failed_chunk_ids.append(chunk_id)
             result["translated_chunk_count"] = translated_count
             result["failed_chunk_count"] = failed_count
-            result["api_usage"] = {
-                "total_api_calls": fallback_manager.total_request_attempts,
-                "total_prompt_tokens": total_prompt_tokens if total_prompt_tokens > 0 else None,
-                "total_candidates_tokens": total_candidates_tokens if total_candidates_tokens > 0 else None,
-                "total_tokens": (total_prompt_tokens + total_candidates_tokens) if (total_prompt_tokens > 0 or total_candidates_tokens > 0) else None,
-                "models_used": sorted(models_used),
-                "requests_per_model": {m: c for m, c in fallback_manager.requests_per_model.items() if c > 0},
-                "tokens_per_model": {m: tok for m, tok in fallback_manager.tokens_per_model.items() if tok["total_tokens"] > 0},
-                "total_request_attempts": fallback_manager.total_request_attempts,
-                "fallback_occurred": len(fallback_manager.fallback_events) > 0,
-                "fallback_events": fallback_manager.fallback_events,
-                "final_models_by_chunk": final_models_by_chunk,
-                "translated_chunks": translated_count,
-                "failed_chunks": failed_count,
-                "total_chunks": total_chunks,
-                "footnotes_batched": batch_footnotes and translate_footnotes,
-                "cache_hits": cache_hits,
-            }
-            if hasattr(exc, "partial_result"):
-                exc.partial_result = result
+            result["failed_chunk_ids"] = list(failed_chunk_ids)
+            result["success"] = False
+            result["error"] = str(exc)
+            result["api_usage"] = _build_api_usage_summary(
+                fallback_manager=fallback_manager,
+                total_prompt_tokens=total_prompt_tokens,
+                total_candidates_tokens=total_candidates_tokens,
+                models_used=models_used,
+                final_models_by_chunk=final_models_by_chunk,
+                failed_chunk_ids=failed_chunk_ids,
+                translated_count=translated_count,
+                failed_count=failed_count,
+                total_chunks=total_chunks,
+                batch_footnotes=batch_footnotes,
+                translate_footnotes=translate_footnotes,
+                cache_hits=cache_hits,
+                start_time=start_time,
+            )
+            exc.partial_result = result
             raise
 
         except Exception as exc:
+            if _classify_error(exc) == "AUTH_ERROR":
+                chunk["translated_text"] = ""
+                chunk["status"] = "failed"
+                chunk["translation_error"] = str(exc)
+                failed_count += 1
+                if chunk_id not in failed_chunk_ids:
+                    failed_chunk_ids.append(chunk_id)
+                result["translated_chunk_count"] = translated_count
+                result["failed_chunk_count"] = failed_count
+                result["failed_chunk_ids"] = list(failed_chunk_ids)
+                result["success"] = False
+                result["error"] = f"Authentication error: {exc}"
+                result["api_usage"] = _build_api_usage_summary(
+                    fallback_manager=fallback_manager,
+                    total_prompt_tokens=total_prompt_tokens,
+                    total_candidates_tokens=total_candidates_tokens,
+                    models_used=models_used,
+                    final_models_by_chunk=final_models_by_chunk,
+                    failed_chunk_ids=failed_chunk_ids,
+                    translated_count=translated_count,
+                    failed_count=failed_count,
+                    total_chunks=total_chunks,
+                    batch_footnotes=batch_footnotes,
+                    translate_footnotes=translate_footnotes,
+                    cache_hits=cache_hits,
+                    start_time=start_time,
+                )
+                exc.partial_result = result
+                raise
+
             print(
                 f"[CHUNK_TRANSLATION_FAILED] Chunk #{chunk_id} body failed: {exc}",
                 file=sys.stderr,
@@ -1092,6 +1387,8 @@ def translate_chunks(
             chunk["status"] = "failed"
             chunk["translation_error"] = str(exc)
             failed_count += 1
+            if chunk_id not in failed_chunk_ids:
+                failed_chunk_ids.append(chunk_id)
             chunk["translated_footnotes"] = []
             continue
 
@@ -1133,10 +1430,62 @@ def translate_chunks(
                         "translated_text": fn_trans,
                     })
                 except (TranslationRateLimitExceeded, ConnectionDroppedError, TranslationTimeoutError) as exc:
-                    if hasattr(exc, "partial_result"):
-                        exc.partial_result = result
+                    chunk["status"] = "failed"
+                    chunk["translation_error"] = str(exc)
+                    failed_count += 1
+                    if chunk_id not in failed_chunk_ids:
+                        failed_chunk_ids.append(chunk_id)
+                    result["translated_chunk_count"] = translated_count
+                    result["failed_chunk_count"] = failed_count
+                    result["failed_chunk_ids"] = list(failed_chunk_ids)
+                    result["success"] = False
+                    result["error"] = str(exc)
+                    result["api_usage"] = _build_api_usage_summary(
+                        fallback_manager=fallback_manager,
+                        total_prompt_tokens=total_prompt_tokens,
+                        total_candidates_tokens=total_candidates_tokens,
+                        models_used=models_used,
+                        final_models_by_chunk=final_models_by_chunk,
+                        failed_chunk_ids=failed_chunk_ids,
+                        translated_count=translated_count,
+                        failed_count=failed_count,
+                        total_chunks=total_chunks,
+                        batch_footnotes=batch_footnotes,
+                        translate_footnotes=translate_footnotes,
+                        cache_hits=cache_hits,
+                        start_time=start_time,
+                    )
+                    exc.partial_result = result
                     raise
                 except Exception as exc:
+                    if _classify_error(exc) == "AUTH_ERROR":
+                        chunk["status"] = "failed"
+                        chunk["translation_error"] = str(exc)
+                        failed_count += 1
+                        if chunk_id not in failed_chunk_ids:
+                            failed_chunk_ids.append(chunk_id)
+                        result["translated_chunk_count"] = translated_count
+                        result["failed_chunk_count"] = failed_count
+                        result["failed_chunk_ids"] = list(failed_chunk_ids)
+                        result["success"] = False
+                        result["error"] = f"Authentication error: {exc}"
+                        result["api_usage"] = _build_api_usage_summary(
+                            fallback_manager=fallback_manager,
+                            total_prompt_tokens=total_prompt_tokens,
+                            total_candidates_tokens=total_candidates_tokens,
+                            models_used=models_used,
+                            final_models_by_chunk=final_models_by_chunk,
+                            failed_chunk_ids=failed_chunk_ids,
+                            translated_count=translated_count,
+                            failed_count=failed_count,
+                            total_chunks=total_chunks,
+                            batch_footnotes=batch_footnotes,
+                            translate_footnotes=translate_footnotes,
+                            cache_hits=cache_hits,
+                            start_time=start_time,
+                        )
+                        exc.partial_result = result
+                        raise
                     print(
                         f"[CHUNK_TRANSLATION_FAILED] Footnote [{fn_id}] in chunk #{chunk_id} failed: {exc}",
                         file=sys.stderr,
@@ -1168,44 +1517,33 @@ def translate_chunks(
 
         translated_count += 1
 
-    elapsed_seconds = time.time() - start_time
-
     # Build comprehensive API usage summary
-    model_usage_summary = {}
-    for m in final_models_by_chunk.values():
-        if m != "none":
-            model_usage_summary[m] = model_usage_summary.get(m, 0) + 1
-
-    api_usage_summary = {
-        "total_api_calls": fallback_manager.total_request_attempts,
-        "total_prompt_tokens": total_prompt_tokens if total_prompt_tokens > 0 else None,
-        "total_candidates_tokens": total_candidates_tokens if total_candidates_tokens > 0 else None,
-        "total_tokens": (
-            (total_prompt_tokens + total_candidates_tokens)
-            if (total_prompt_tokens > 0 or total_candidates_tokens > 0)
-            else None
-        ),
-        "models_used": sorted(models_used),
-        "requests_per_model": {m: c for m, c in fallback_manager.requests_per_model.items() if c > 0},
-        "tokens_per_model": {m: tok for m, tok in fallback_manager.tokens_per_model.items() if tok["total_tokens"] > 0},
-        "total_request_attempts": fallback_manager.total_request_attempts,
-        "fallback_occurred": len(fallback_manager.fallback_events) > 0,
-        "fallback_events": fallback_manager.fallback_events,
-        "model_status": fallback_manager.model_status,
-        "final_models_by_chunk": final_models_by_chunk,
-        "model_usage_summary": model_usage_summary,
-        "elapsed_seconds": round(elapsed_seconds, 2),
-        "translated_chunks": translated_count,
-        "failed_chunks": failed_count,
-        "total_chunks": total_chunks,
-        "footnotes_batched": batch_footnotes and translate_footnotes,
-        "cache_hits": cache_hits,
-    }
+    api_usage_summary = _build_api_usage_summary(
+        fallback_manager=fallback_manager,
+        total_prompt_tokens=total_prompt_tokens,
+        total_candidates_tokens=total_candidates_tokens,
+        models_used=models_used,
+        final_models_by_chunk=final_models_by_chunk,
+        failed_chunk_ids=failed_chunk_ids,
+        translated_count=translated_count,
+        failed_count=failed_count,
+        total_chunks=total_chunks,
+        batch_footnotes=batch_footnotes,
+        translate_footnotes=translate_footnotes,
+        cache_hits=cache_hits,
+        start_time=start_time,
+    )
 
     _print_translation_summary(api_usage_summary)
 
     result["translated_chunk_count"] = translated_count
     result["failed_chunk_count"] = failed_count
+    result["failed_chunk_ids"] = list(failed_chunk_ids)
+    result["success"] = (failed_count == 0)
+    if failed_count > 0:
+        result["error"] = f"{failed_count} chunk(s) failed translation: {failed_chunk_ids}"
+    else:
+        result["error"] = None
     result["api_usage"] = api_usage_summary
 
     return result

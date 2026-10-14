@@ -935,3 +935,560 @@ def test_gemma_model_prompt_adaptation_without_system_instruction(single_chunk_d
     assert single_chunk_doc["chunks"][0]["text"] in captured_contents[0]
 
 
+# ---------------------------------------------------------------------------
+# Fallback, Circuit Breaker, Retries, and Long-Document Reliability Tests
+# ---------------------------------------------------------------------------
+
+
+def test_unlimited_and_positive_request_limits(monkeypatch):
+    """max_requests_per_model=0 means unlimited; positive value caps actual API attempts."""
+    import time
+    from src import translator
+
+    monkeypatch.setenv("GEMINI_API_KEY", "fake-key")
+    monkeypatch.setattr(time, "sleep", lambda _: None)
+
+    # 1. Test positive limit: max 2 requests per model
+    doc = {
+        "success": True, "error": None, "source_file": "doc.docx", "source_format": "docx",
+        "max_chars": 1500, "overlap_chars": 0, "chunk_count": 3, "total_characters": 90,
+        "chunks": [
+            _make_chunk(1, "Chunk 1"),
+            _make_chunk(2, "Chunk 2"),
+            _make_chunk(3, "Chunk 3"),
+        ],
+    }
+
+    models_called = []
+
+    def fake_generate(model, contents, config=None):
+        models_called.append(model)
+        r = MagicMock()
+        r.text = f"Tərcümə: {model}"
+        return r
+
+    mock_client = MagicMock()
+    mock_client.models.generate_content.side_effect = fake_generate
+
+    with patch.object(translator, "_get_client", return_value=mock_client):
+        res = translator.translate_chunks(
+            doc,
+            model="gemini-3.8-flash",
+            fallback_models=["gemini-3.8-flash", "gemini-3.7-flash"],
+            max_requests_per_model=2,
+        )
+
+    assert res["success"] is True
+    # Chunks 1 and 2 used gemini-3.8-flash (2 attempts), Chunk 3 used gemini-3.7-flash
+    assert models_called == ["gemini-3.8-flash", "gemini-3.8-flash", "gemini-3.7-flash"]
+    assert res["api_usage"]["requests_per_model"]["gemini-3.8-flash"] == 2
+    assert res["api_usage"]["requests_per_model"]["gemini-3.7-flash"] == 1
+    assert "gemini-3.8-flash" in res["api_usage"]["models_skipped"]
+    assert "limit_reached" in res["api_usage"]["models_skipped"]["gemini-3.8-flash"]
+
+    # 2. Test unlimited limit: max_requests_per_model=0
+    models_called.clear()
+    with patch.object(translator, "_get_client", return_value=mock_client):
+        res_unlimited = translator.translate_chunks(
+            doc,
+            model="gemini-3.8-flash",
+            fallback_models=["gemini-3.8-flash", "gemini-3.7-flash"],
+            max_requests_per_model=0,
+        )
+
+    assert res_unlimited["success"] is True
+    # All 3 chunks should use gemini-3.8-flash
+    assert models_called == ["gemini-3.8-flash", "gemini-3.8-flash", "gemini-3.8-flash"]
+    assert res_unlimited["api_usage"]["requests_per_model"]["gemini-3.8-flash"] == 3
+
+
+def test_distinct_request_counters_and_cache_hits_excluded(monkeypatch):
+    """Counters accurately track successful, failed, retries, and total attempts. Cache hits do not increment attempts."""
+    import time
+    from src import translator
+
+    monkeypatch.setenv("GEMINI_API_KEY", "fake-key")
+    monkeypatch.setattr(time, "sleep", lambda _: None)
+
+    # Document with identical text in chunk 1 and chunk 2
+    doc = {
+        "success": True, "error": None, "source_file": "doc.docx", "source_format": "docx",
+        "max_chars": 1500, "overlap_chars": 0, "chunk_count": 2, "total_characters": 60,
+        "chunks": [
+            _make_chunk(1, "Eyni mətn"),
+            _make_chunk(2, "Eyni mətn"),
+        ],
+    }
+
+    call_count = 0
+
+    def fake_generate(model, contents, config=None):
+        nonlocal call_count
+        call_count += 1
+        r = MagicMock()
+        r.text = "Tərcümə"
+        return r
+
+    mock_client = MagicMock()
+    mock_client.models.generate_content.side_effect = fake_generate
+
+    with patch.object(translator, "_get_client", return_value=mock_client):
+        result = translator.translate_chunks(doc, model="gemini-3.8-flash")
+
+    assert result["success"] is True
+    assert call_count == 1  # Only 1 actual API call!
+    usage = result["api_usage"]
+    assert usage["total_api_calls"] == 1
+    assert usage["total_successful_requests"] == 1
+    assert usage["total_failed_attempts"] == 0
+    assert usage["total_retries"] == 0
+    assert usage["cache_hits"] == 1
+    assert usage["per_model_stats"]["gemini-3.8-flash"]["successful_requests"] == 1
+    assert usage["per_model_stats"]["gemini-3.8-flash"]["failed_attempts"] == 0
+    assert usage["per_model_stats"]["gemini-3.8-flash"]["total_attempts"] == 1
+
+
+def test_circuit_breaker_trips_on_consecutive_transient_failures(monkeypatch):
+    """Model trips circuit breaker after 2 consecutive transient failures and is skipped on subsequent chunks."""
+    import time
+    from src import translator
+
+    monkeypatch.setenv("GEMINI_API_KEY", "fake-key")
+    monkeypatch.setattr(time, "sleep", lambda _: None)
+
+    doc = {
+        "success": True, "error": None, "source_file": "doc.docx", "source_format": "docx",
+        "max_chars": 1500, "overlap_chars": 0, "chunk_count": 2, "total_characters": 60,
+        "chunks": [
+            _make_chunk(1, "Parça 1"),
+            _make_chunk(2, "Parça 2"),
+        ],
+    }
+
+    models_called = []
+
+    def fake_generate(model, contents, config=None):
+        models_called.append(model)
+        # Primary model gemini-3.8-flash fails with 503 Service Unavailable
+        if model == "gemini-3.8-flash":
+            raise Exception("503 Service Unavailable: Server overloaded")
+        r = MagicMock()
+        r.text = f"Uğurlu tərcümə: {model}"
+        return r
+
+    mock_client = MagicMock()
+    mock_client.models.generate_content.side_effect = fake_generate
+
+    with patch.object(translator, "_get_client", return_value=mock_client):
+        result = translator.translate_chunks(
+            doc,
+            model="gemini-3.8-flash",
+            fallback_models=["gemini-3.8-flash", "gemini-3.7-flash"],
+        )
+
+    assert result["success"] is True
+    # On Chunk 1:
+    # Attempt 1 on 3.8 fails (503), Retry 1 (attempt 2) on 3.8 fails (503) -> 2 consecutive failures -> circuit breaker TRIPS!
+    # Falls back to 3.7 which succeeds for Chunk 1.
+    # On Chunk 2:
+    # 3.8 is circuit broken, so get_eligible_models() SKIPS 3.8 completely! Directly calls 3.7.
+    assert models_called == [
+        "gemini-3.8-flash",  # Chunk 1 attempt 1
+        "gemini-3.8-flash",  # Chunk 1 retry 1 (breaker trips!)
+        "gemini-3.7-flash",  # Chunk 1 fallback
+        "gemini-3.7-flash",  # Chunk 2 (3.8 skipped!)
+    ]
+
+    usage = result["api_usage"]
+    assert usage["model_status"]["gemini-3.8-flash"] == "circuit_broken"
+    assert "circuit_broken" in usage["models_skipped"]["gemini-3.8-flash"]
+    assert usage["per_model_stats"]["gemini-3.8-flash"]["failed_attempts"] == 2
+    assert usage["per_model_stats"]["gemini-3.8-flash"]["retries"] == 1
+    assert usage["per_model_stats"]["gemini-3.7-flash"]["successful_requests"] == 2
+
+
+def test_circuit_breaker_resets_on_success(monkeypatch):
+    """A success resets consecutive transient failures counter to 0."""
+    import time
+    from src import translator
+
+    monkeypatch.setenv("GEMINI_API_KEY", "fake-key")
+    monkeypatch.setattr(time, "sleep", lambda _: None)
+
+    manager = translator.ModelFallbackManager(primary_model="gemini-3.8-flash")
+    # 1 failure
+    manager.record_failure("gemini-3.8-flash", "SERVICE_UNAVAILABLE", "503 overloaded")
+    assert manager.consecutive_transient_failures["gemini-3.8-flash"] == 1
+    assert manager.model_status["gemini-3.8-flash"] == "active"
+
+    # Success resets to 0
+    manager.record_success("gemini-3.8-flash", {"prompt_tokens": 10, "candidates_tokens": 20})
+    assert manager.consecutive_transient_failures["gemini-3.8-flash"] == 0
+    assert manager.model_status["gemini-3.8-flash"] == "active"
+
+
+def test_immediate_fallback_on_429_and_404_without_retrying_same_model(monkeypatch):
+    """429 (quota) and 404 (unavailable) fall back to next model immediately without retries."""
+    import time
+    from src import translator
+
+    monkeypatch.setenv("GEMINI_API_KEY", "fake-key")
+    monkeypatch.setattr(time, "sleep", lambda _: None)
+
+    # 1. Test 429
+    calls_429 = []
+
+    def fake_generate_429(model, contents, config=None):
+        calls_429.append(model)
+        if model == "gemini-3.8-flash":
+            raise Exception("429 ResourceExhausted: Quota exceeded for model")
+        r = MagicMock()
+        r.text = "Success on 3.7"
+        return r
+
+    mock_client = MagicMock()
+    mock_client.models.generate_content.side_effect = fake_generate_429
+
+    doc = {
+        "success": True, "error": None, "source_file": "doc.docx", "source_format": "docx",
+        "max_chars": 1500, "overlap_chars": 0, "chunk_count": 1, "total_characters": 30,
+        "chunks": [_make_chunk(1, "Test text")],
+    }
+
+    with patch.object(translator, "_get_client", return_value=mock_client):
+        res_429 = translator.translate_chunks(
+            doc,
+            model="gemini-3.8-flash",
+            fallback_models=["gemini-3.8-flash", "gemini-3.7-flash"],
+        )
+
+    assert res_429["success"] is True
+    # gemini-3.8-flash called exactly ONCE (no retry on 429)
+    assert calls_429 == ["gemini-3.8-flash", "gemini-3.7-flash"]
+    assert res_429["api_usage"]["model_status"]["gemini-3.8-flash"] == "quota_exhausted"
+
+    # 2. Test 404
+    calls_404 = []
+
+    def fake_generate_404(model, contents, config=None):
+        calls_404.append(model)
+        if model == "gemini-3.8-flash":
+            raise Exception("404 Not Found: Model is not found for API version")
+        r = MagicMock()
+        r.text = "Success on 3.7"
+        return r
+
+    mock_client.models.generate_content.side_effect = fake_generate_404
+
+    with patch.object(translator, "_get_client", return_value=mock_client):
+        res_404 = translator.translate_chunks(
+            doc,
+            model="gemini-3.8-flash",
+            fallback_models=["gemini-3.8-flash", "gemini-3.7-flash"],
+        )
+
+    assert res_404["success"] is True
+    # gemini-3.8-flash called exactly ONCE (no retry on 404)
+    assert calls_404 == ["gemini-3.8-flash", "gemini-3.7-flash"]
+    assert res_404["api_usage"]["model_status"]["gemini-3.8-flash"] == "unavailable"
+
+
+def test_immediate_abort_on_auth_errors(monkeypatch):
+    """401/403 auth errors abort immediately without cycling through fallback models or chunks."""
+    import time
+    from src import translator
+
+    monkeypatch.setenv("GEMINI_API_KEY", "bad-key")
+    monkeypatch.setattr(time, "sleep", lambda _: None)
+
+    doc = {
+        "success": True, "error": None, "source_file": "doc.docx", "source_format": "docx",
+        "max_chars": 1500, "overlap_chars": 0, "chunk_count": 2, "total_characters": 60,
+        "chunks": [
+            _make_chunk(1, "Chunk 1"),
+            _make_chunk(2, "Chunk 2"),
+        ],
+    }
+
+    models_called = []
+
+    def fake_generate(model, contents, config=None):
+        models_called.append(model)
+        raise Exception("401 Unauthorized: Invalid API Key provided.")
+
+    mock_client = MagicMock()
+    mock_client.models.generate_content.side_effect = fake_generate
+
+    with patch.object(translator, "_get_client", return_value=mock_client):
+        with pytest.raises(Exception, match="401 Unauthorized") as exc_info:
+            translator.translate_chunks(
+                doc,
+                model="gemini-3.8-flash",
+                fallback_models=["gemini-3.8-flash", "gemini-3.7-flash"],
+            )
+
+    # Exactly 1 call was made to the first model; no cycling to gemini-3.7-flash or chunk 2!
+    assert models_called == ["gemini-3.8-flash"]
+    # exc has partial_result attached
+    partial = getattr(exc_info.value, "partial_result", None)
+    assert partial is not None
+    assert partial["success"] is False
+    assert 1 in partial["failed_chunk_ids"]
+
+
+def test_retry_after_extraction_and_jitter_delays():
+    """Verify Retry-After parsing and retry delays."""
+    from src import translator
+
+    # 1. Extract retry-after from string
+    exc = Exception("Rate limit exceeded. Retry-after: 2.5 seconds")
+    assert translator._extract_retry_after(exc) == 2.5
+
+    # 2. Extract from response header mock
+    class HeaderMock(Exception):
+        pass
+    mock_exc = HeaderMock("Service unavailable")
+    mock_exc.headers = {"retry-after": "4.2"}
+    assert translator._extract_retry_after(mock_exc) == 4.2
+
+    # 3. Respect max cap on retry-after
+    delay = translator._calculate_retry_delay(1, exc=mock_exc, max_retry_after=3.0)
+    assert delay == 3.0
+
+    # 4. Standard jitter delays
+    delay_1 = translator._calculate_retry_delay(1, exc=Exception("generic error"))
+    assert 1.0 <= delay_1 <= 2.0
+    delay_2 = translator._calculate_retry_delay(2, exc=Exception("generic error"))
+    assert 3.0 <= delay_2 <= 4.0
+
+
+def test_protect_completed_chunks_and_accurate_reporting(monkeypatch):
+    """Completed chunks are preserved, failed_chunk_ids are reported, and success is False on partial failure."""
+    import time
+    from src import translator
+
+    monkeypatch.setenv("GEMINI_API_KEY", "fake-key")
+    monkeypatch.setattr(time, "sleep", lambda _: None)
+
+    doc = {
+        "success": True, "error": None, "source_file": "doc.docx", "source_format": "docx",
+        "max_chars": 1500, "overlap_chars": 0, "chunk_count": 3, "total_characters": 90,
+        "chunks": [
+            _make_chunk(1, "Maddə 1"),
+            _make_chunk(2, "Maddə 2"),
+            _make_chunk(3, "Maddə 3"),
+        ],
+    }
+
+    def fake_generate(model, contents, config=None):
+        if "Maddə 2" in contents:
+            # Chunk 2 fails on all models with rate limit
+            raise Exception("429 ResourceExhausted: Quota limit reached")
+        r = MagicMock()
+        r.text = f"Tərcümə: {contents[:10]}"
+        return r
+
+    mock_client = MagicMock()
+    mock_client.models.generate_content.side_effect = fake_generate
+
+    with patch.object(translator, "_get_client", return_value=mock_client):
+        # When all models fail on chunk 2, TranslationRateLimitExceeded is raised with partial_result
+        with pytest.raises(translator.TranslationRateLimitExceeded) as exc_info:
+            translator.translate_chunks(
+                doc,
+                model="gemini-3.8-flash",
+                fallback_models=["gemini-3.8-flash"],
+            )
+
+    partial = exc_info.value.partial_result
+    assert partial is not None
+    assert partial["success"] is False
+    assert partial["translated_chunk_count"] == 1
+    assert partial["failed_chunk_count"] == 1
+    assert partial["failed_chunk_ids"] == [2]
+    # Chunk 1 translation was preserved!
+    assert partial["chunks"][0]["status"] == "success"
+    assert "Tərcümə" in partial["chunks"][0]["translated_text"]
+    # Chunk 2 is failed
+    assert partial["chunks"][1]["status"] == "failed"
+
+
+def test_default_request_limit_is_seven(monkeypatch):
+    """ModelFallbackManager defaults to 7 requests per model when no override is given."""
+    import importlib
+    from src import translator as tr
+
+    # Ensure env var not set so we exercise the hard-coded default
+    monkeypatch.delenv("GEMINI_MAX_REQUESTS_PER_MODEL", raising=False)
+    manager = tr.ModelFallbackManager(primary_model="gemini-3.8-flash")
+    assert manager.max_requests_per_model == 7
+
+
+def test_seven_attempt_limit_is_enforced(monkeypatch):
+    """When max_requests_per_model=7, the 8th chunk falls back to the next model."""
+    import time
+    from src import translator
+
+    monkeypatch.setenv("GEMINI_API_KEY", "fake-key")
+    monkeypatch.setattr(time, "sleep", lambda _: None)
+
+    chunks = [_make_chunk(i, f"Chunk {i}") for i in range(1, 10)]  # 9 chunks
+    doc = {
+        "success": True, "error": None, "source_file": "doc.docx", "source_format": "docx",
+        "max_chars": 3000, "overlap_chars": 0, "chunk_count": 9, "total_characters": 270,
+        "chunks": chunks,
+    }
+
+    models_called = []
+
+    def fake_generate(model, contents, config=None):
+        models_called.append(model)
+        r = MagicMock()
+        r.text = f"Translated by {model}"
+        return r
+
+    mock_client = MagicMock()
+    mock_client.models.generate_content.side_effect = fake_generate
+
+    with patch.object(translator, "_get_client", return_value=mock_client):
+        res = translator.translate_chunks(
+            doc,
+            model="gemini-3.8-flash",
+            fallback_models=["gemini-3.8-flash", "gemini-3.7-flash"],
+            max_requests_per_model=7,
+        )
+
+    assert res["success"] is True
+    primary_calls = models_called.count("gemini-3.8-flash")
+    fallback_calls = models_called.count("gemini-3.7-flash")
+    assert primary_calls == 7, f"Expected 7 primary calls, got {primary_calls}"
+    assert fallback_calls == 2, f"Expected 2 fallback calls, got {fallback_calls}"
+    assert res["api_usage"]["requests_per_model"]["gemini-3.8-flash"] == 7
+    assert res["api_usage"]["requests_per_model"]["gemini-3.7-flash"] == 2
+    assert "gemini-3.8-flash" in res["api_usage"]["models_skipped"]
+
+
+def test_503_uses_bounded_retries_then_falls_back(monkeypatch):
+    """On 503 errors, the model retries up to MAX_RETRIES-1 times then falls back, not immediately."""
+    import time
+    from src import translator
+
+    monkeypatch.setenv("GEMINI_API_KEY", "fake-key")
+    sleep_calls = []
+    monkeypatch.setattr(time, "sleep", lambda d: sleep_calls.append(d))
+
+    doc = {
+        "success": True, "error": None, "source_file": "doc.docx", "source_format": "docx",
+        "max_chars": 3000, "overlap_chars": 0, "chunk_count": 1, "total_characters": 30,
+        "chunks": [_make_chunk(1, "Test text")],
+    }
+
+    call_order = []
+
+    def fake_generate(model, contents, config=None):
+        call_order.append(model)
+        if model == "gemini-3.8-flash":
+            raise Exception("503 Service Unavailable: The model is temporarily overloaded")
+        r = MagicMock()
+        r.text = "Success"
+        return r
+
+    mock_client = MagicMock()
+    mock_client.models.generate_content.side_effect = fake_generate
+
+    with patch.object(translator, "_get_client", return_value=mock_client):
+        res = translator.translate_chunks(
+            doc,
+            model="gemini-3.8-flash",
+            fallback_models=["gemini-3.8-flash", "gemini-3.7-flash"],
+        )
+
+    assert res["success"] is True
+    # Circuit breaker trips after 2 consecutive transient failures, so primary is called exactly 2 times
+    primary_calls = call_order.count("gemini-3.8-flash")
+    CIRCUIT_BREAKER_THRESHOLD = 2
+    assert primary_calls == CIRCUIT_BREAKER_THRESHOLD, (
+        f"Expected {CIRCUIT_BREAKER_THRESHOLD} calls on primary before circuit break, got {primary_calls}"
+    )
+    assert "gemini-3.7-flash" in call_order
+    # 1 sleep between the 2 primary attempts (before the 2nd retry)
+    assert len(sleep_calls) >= 1
+    # Circuit breaker tripped after 2 consecutive failures
+    assert res["api_usage"]["model_status"]["gemini-3.8-flash"] == "circuit_broken"
+
+
+# ---------------------------------------------------------------------------
+# Regression: 503 on ALL models — must raise with partial results, not loop
+# ---------------------------------------------------------------------------
+
+
+def test_all_models_503_raises_with_partial_results(monkeypatch):
+    """When every fallback model also returns 503, the circuit breaker trips and
+    TranslationTimeoutError is raised with partial_result preserving any
+    chunks that were translated before the outage.
+
+    This verifies the pipeline does not loop forever on a full service outage.
+    """
+    import time
+    from src import translator
+
+    monkeypatch.setenv("GEMINI_API_KEY", "fake-key")
+    monkeypatch.setattr(time, "sleep", lambda _: None)
+
+    doc = {
+        "success": True, "error": None, "source_file": "doc.docx", "source_format": "docx",
+        "max_chars": 3000, "overlap_chars": 0, "chunk_count": 3, "total_characters": 90,
+        "chunks": [
+            _make_chunk(1, "First chunk"),
+            _make_chunk(2, "Second chunk"),
+            _make_chunk(3, "Third chunk"),
+        ],
+    }
+
+    call_count = {"n": 0}
+
+    def fake_generate(model, contents, config=None):
+        call_count["n"] += 1
+        # Chunk 1 succeeds on first call; everything else gets 503
+        if call_count["n"] == 1 and "First chunk" in contents:
+            r = MagicMock()
+            r.text = "Birinci hissə"
+            return r
+        raise Exception("503 Service Unavailable: The model is temporarily overloaded")
+
+    mock_client = MagicMock()
+    mock_client.models.generate_content.side_effect = fake_generate
+
+    with patch.object(translator, "_get_client", return_value=mock_client):
+        # All models 503 → TranslationTimeoutError (attached with partial_result before re-raise)
+        with pytest.raises(translator.TranslationTimeoutError) as exc_info:
+            translator.translate_chunks(
+                doc,
+                model="gemini-3.8-flash",
+                fallback_models=["gemini-3.8-flash", "gemini-3.7-flash"],
+                max_requests_per_model=4,
+            )
+
+    exc = exc_info.value
+    partial = getattr(exc, "partial_result", None)
+    assert partial is not None, "partial_result must be attached to the exception"
+
+    # Chunk 1 was completed before the outage — must be preserved
+    assert partial["chunks"][0]["status"] == "success"
+    assert partial["chunks"][0]["translated_text"] == "Birinci hissə"
+
+    # Chunk 2 is the one that failed (all models circuit-broken on it)
+    assert partial["chunks"][1]["status"] == "failed"
+
+    # Chunk 3 was never attempted — it may not have a 'status' key at all
+    # (the exception was raised before the loop reached it)
+    chunk3_status = partial["chunks"][2].get("status", "not_attempted")
+    assert chunk3_status in ("failed", "not_attempted"), (
+        f"Unexpected status for un-attempted chunk 3: {chunk3_status!r}"
+    )
+
+    # API must have stopped well before looping over all chunks * models indefinitely
+    assert call_count["n"] <= 12, (
+        f"Too many API calls: {call_count['n']} — possible infinite retry loop"
+    )
+

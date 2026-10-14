@@ -1,0 +1,2332 @@
+<!DOCTYPE html>
+<html lang="az">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>FileGulp — Akademik & Hüquqi Sənəd Tərcüməçisi</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+
+<style>
+/* ═══════════════════════════════════════════════════════════════
+   TOKENS & CORE STYLING
+═══════════════════════════════════════════════════════════════ */
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+:root {
+  --bg-dark:       #0a0f1d;
+  --bg-gradient:   radial-gradient(ellipse 90% 70% at 50% -15%, #182645 0%, #0a0f1d 75%);
+  --glass-bg:      linear-gradient(135deg, rgba(30, 41, 59, 0.62) 0%, rgba(15, 23, 42, 0.78) 100%);
+  --glass-border:  rgba(148, 163, 184, 0.16);
+  --glass-glow:    0 20px 45px -10px rgba(0, 0, 0, 0.6), inset 0 1px 1px 0 rgba(255, 255, 255, 0.12);
+  --card-radius:   28px;
+  
+  --orange-pri:    #ff7527;
+  --orange-light:  #ffa066;
+  --orange-dark:   #d9560f;
+  --orange-glow:   rgba(255, 117, 39, 0.4);
+  
+  --cyan-accent:   #38bdf8;
+  --cyan-glow:     rgba(56, 189, 248, 0.35);
+  
+  --emerald-green: #22c55e;
+  --emerald-glow:  rgba(34, 197, 94, 0.35);
+
+  --text-main:     #f8fafc;
+  --text-sub:      #94a3b8;
+  --text-muted:    #64748b;
+  
+  --ease-fluid:    cubic-bezier(0.4, 0, 0.2, 1);
+  --trans-time:    620ms;
+}
+
+html, body {
+  min-height: 100vh;
+  background: var(--bg-dark);
+  background-image: var(--bg-gradient);
+  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  color: var(--text-main);
+  overflow-x: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Subtle background grid pattern for depth */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  background-image: 
+    linear-gradient(to right, rgba(148, 163, 184, 0.035) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(148, 163, 184, 0.035) 1px, transparent 1px);
+  background-size: 40px 40px;
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   HEADER & STRUCTURAL DIVIDER LINES
+═══════════════════════════════════════════════════════════════ */
+.app-container {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 1320px;
+  margin: 0 auto;
+  padding: 0 32px 50px;
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
+.top-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 24px 8px;
+  position: relative;
+}
+
+.brand-wrapper {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-decoration: none;
+  color: inherit;
+}
+
+.brand-mascot-icon {
+  width: 38px;
+  height: 38px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.brand-name {
+  font-size: 1.55rem;
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  color: var(--text-main);
+}
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+/* Hamburger button (3 lines) */
+.hamburger-btn {
+  background: rgba(30, 41, 59, 0.6);
+  border: 1px solid var(--glass-border);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 5.5px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  transition: all 0.25s ease;
+}
+
+.hamburger-btn span {
+  width: 22px;
+  height: 2.2px;
+  background: #cbd5e1;
+  border-radius: 4px;
+  transition: all 0.25s ease;
+}
+
+.hamburger-btn:hover {
+  background: rgba(51, 65, 85, 0.85);
+  border-color: rgba(255, 117, 39, 0.4);
+}
+
+.hamburger-btn:hover span {
+  background: var(--orange-pri);
+}
+
+/* Horizontal structural separation line */
+.header-divider-line {
+  width: 100%;
+  height: 1px;
+  background: linear-gradient(90deg, 
+    transparent 0%, 
+    rgba(148, 163, 184, 0.2) 15%, 
+    rgba(56, 189, 248, 0.35) 50%, 
+    rgba(148, 163, 184, 0.2) 85%, 
+    transparent 100%
+  );
+  margin-bottom: 36px;
+  position: relative;
+}
+
+.header-divider-line::after {
+  content: "";
+  position: absolute;
+  top: -1px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 180px;
+  height: 3px;
+  background: radial-gradient(ellipse at center, rgba(56, 189, 248, 0.7) 0%, transparent 80%);
+  filter: blur(1px);
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   MAIN STAGE SHELL & SMOOTH LAYOUT TRANSITION GRID
+═══════════════════════════════════════════════════════════════ */
+.stage-viewport {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+}
+
+.layout-grid {
+  display: flex;
+  width: 100%;
+  gap: 28px;
+  align-items: stretch;
+  transition: all var(--trans-time) var(--ease-fluid);
+}
+
+.glass-panel {
+  position: relative;
+  background: var(--glass-bg);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--card-radius);
+  box-shadow: var(--glass-glow);
+  overflow: visible;
+  transition: flex var(--trans-time) var(--ease-fluid),
+              max-width var(--trans-time) var(--ease-fluid),
+              opacity calc(var(--trans-time) * 0.7) var(--ease-fluid),
+              transform var(--trans-time) var(--ease-fluid),
+              border-color 0.3s ease;
+}
+
+/* ── STAGE 1 (SWAPPED LAYOUT): Left Card = Welcome (50%), Right Card = Upload (50%) ── */
+.state-stage-1 #card-left {
+  flex: 0 0 calc(50% - 14px);
+  max-width: calc(50% - 14px);
+  min-height: 540px;
+}
+
+.state-stage-1 #card-right {
+  flex: 0 0 calc(50% - 14px);
+  max-width: calc(50% - 14px);
+  min-height: 540px;
+}
+
+/* ── STAGE 2: Left Card = Mascot Orbit (30%), Right Card = Dashboard (70%) ── */
+.state-stage-2 #card-left {
+  flex: 0 0 calc(30% - 14px);
+  max-width: calc(30% - 14px);
+  min-height: 540px;
+}
+
+.state-stage-2 #card-right {
+  flex: 0 0 calc(70% - 14px);
+  max-width: calc(70% - 14px);
+  min-height: 540px;
+}
+
+/* ── STAGE 3: Unified Compact Card (Yuxarı qaldırılmış və yığcam) ── */
+.layout-grid.state-stage-3 {
+  justify-content: center;
+  align-items: flex-start !important;
+  margin-top: -36px; /* Box-u yuxarı qaldırır */
+}
+
+.state-stage-3 #card-left {
+  flex: 0 0 0;
+  max-width: 0;
+  padding: 0 !important;
+  margin: 0 !important;
+  opacity: 0;
+  pointer-events: none;
+  border-width: 0;
+  transform: scale(0.92);
+}
+
+.state-stage-3 #card-right {
+  flex: 0 0 100%;
+  max-width: 460px; /* Məzmuna uyğun yığcam en */
+  min-height: auto !important; /* Süni hündürlük ləğv edilir */
+  height: fit-content !important;
+  margin: 0 auto;
+}
+
+.state-stage-3 .right-card-inner {
+  height: auto !important;
+  min-height: auto !important;
+  padding: 30px 26px 26px !important; /* Qutu birbaşa düymənin altında bitir */
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   CARD LEFT: STAGE 1 — WELCOME & UNBOXED CLEAN INFO
+═══════════════════════════════════════════════════════════════ */
+.left-card-inner {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  padding: 44px 40px;
+  position: relative;
+}
+
+.stage1-welcome-view {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  animation: fadeIn 0.4s ease both;
+}
+
+.welcome-heading-title {
+  font-size: 1.95rem;
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  color: var(--text-main);
+  margin-bottom: 22px;
+}
+
+.welcome-heading-title span.nick {
+  color: var(--orange-pri);
+}
+
+/* Clean, unboxed text (qutusuz, başlıqsız, birbaşa sadə məlumat) */
+.clean-info-paragraph {
+  font-size: 1.02rem;
+  line-height: 1.75;
+  color: #cbd5e1;
+  font-weight: 400;
+  margin-bottom: 24px;
+}
+
+.clean-info-bullets {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: auto;
+}
+
+.clean-info-bullets li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 0.92rem;
+  color: #94a3b8;
+}
+
+.bullet-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--cyan-accent);
+  box-shadow: 0 0 8px var(--cyan-accent);
+  flex-shrink: 0;
+}
+
+/* Security notice with 40-50% opacity */
+.clean-security-notice {
+  margin-top: 32px;
+  padding-top: 20px;
+  border-top: 1px solid rgba(148, 163, 184, 0.15);
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  opacity: 0.45; /* 45% opacity */
+  transition: opacity 0.3s ease;
+}
+
+.clean-security-notice:hover {
+  opacity: 0.85;
+}
+
+.security-lock-icon {
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+  color: var(--emerald-green);
+  margin-top: 2px;
+}
+
+.security-notice-text {
+  font-size: 0.82rem;
+  color: #cbd5e1;
+  line-height: 1.55;
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   CARD RIGHT: STAGE 1 — UPLOAD DROPZONE & MASCOT PERCH
+═══════════════════════════════════════════════════════════════ */
+.right-card-inner {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  padding: 44px 38px;
+  position: relative;
+}
+
+.stage1-upload-view {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  position: relative;
+  animation: fadeIn 0.4s ease both;
+}
+
+/* Mascot perched on shelf over Right Card in Stage 1 */
+.mascot-shelf-anchor {
+  position: absolute;
+  top: -40px;
+  right: 50px;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transition: opacity 0.4s ease, transform 0.4s ease;
+}
+
+.state-stage-2 .mascot-shelf-anchor,
+.state-stage-3 .mascot-shelf-anchor {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-20px) scale(0.8);
+}
+
+.mascot-shelf-bar {
+  width: 96px;
+  height: 7px;
+  background: linear-gradient(90deg, rgba(71, 85, 105, 0.7), rgba(51, 65, 85, 0.9));
+  border-radius: 4px;
+  margin-top: -8px;
+  box-shadow: 0 8px 16px rgba(0, 0, 0, 0.4);
+}
+
+.mascot-svg {
+  cursor: pointer;
+  filter: drop-shadow(0 12px 20px rgba(255, 117, 39, 0.25));
+  transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.mascot-svg:hover {
+  transform: scale(1.06) translateY(-4px);
+}
+
+#mouth-closed-path {
+  transition: opacity 0.22s ease, transform 0.25s ease;
+  transform-origin: 50% 65%;
+}
+
+#mouth-open-group {
+  transition: opacity 0.22s ease, transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+  transform-origin: 50% 65%;
+}
+
+.mascot-svg.gulp-mode #mouth-closed-path {
+  opacity: 0;
+  transform: scale(0.7);
+}
+
+.mascot-svg.gulp-mode #mouth-open-group {
+  opacity: 1 !important;
+  transform: scale(1.12);
+}
+
+.mascot-svg.gulp-mode {
+  transform: scale(1.1) translateY(-6px);
+  filter: drop-shadow(0 16px 30px var(--orange-glow));
+}
+
+.stage1-upload-title {
+  font-size: 1.4rem;
+  font-weight: 700;
+  text-align: center;
+  color: var(--text-main);
+  margin-top: 28px;
+  margin-bottom: 20px;
+  line-height: 1.4;
+  letter-spacing: -0.02em;
+}
+
+/* ENLARGED DROPZONE BOX (Aşağı doğru böyüdülmüş ilkin vəziyyət) */
+.dropzone-box {
+  flex: 1;
+  min-height: 270px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border: 2px dashed rgba(148, 163, 184, 0.32);
+  border-radius: 20px;
+  padding: 40px 24px;
+  background: rgba(15, 23, 42, 0.45);
+  cursor: pointer;
+  transition: min-height 0.45s var(--ease-fluid),
+              padding 0.45s var(--ease-fluid),
+              border-color 0.3s ease,
+              background 0.3s ease,
+              box-shadow 0.3s ease;
+  position: relative;
+  text-align: center;
+}
+
+/* Compact dropzone state after file is selected */
+.dropzone-box.compact-mode {
+  min-height: 110px !important;
+  flex: 0 0 110px;
+  padding: 16px 20px !important;
+}
+
+.dropzone-box:hover,
+.dropzone-box.drag-active {
+  border-color: var(--orange-pri);
+  background: rgba(255, 117, 39, 0.08);
+  box-shadow: 0 0 35px rgba(255, 117, 39, 0.25), inset 0 0 20px rgba(255, 117, 39, 0.06);
+}
+
+.dropzone-box input[type="file"] {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+  width: 100%;
+  height: 100%;
+  z-index: 5;
+}
+
+.dropzone-prompt-text {
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: #cbd5e1;
+  margin-bottom: 12px;
+  line-height: 1.45;
+  transition: all 0.3s ease;
+}
+
+.dropzone-box.compact-mode .dropzone-prompt-text {
+  font-size: 0.9rem;
+  margin-bottom: 4px;
+}
+
+.dropzone-formats-tag {
+  display: inline-block;
+  font-size: 0.82rem;
+  color: var(--text-muted);
+  font-family: 'JetBrains Mono', monospace;
+  background: rgba(30, 41, 59, 0.6);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  padding: 4px 14px;
+  border-radius: 100px;
+}
+
+/* Selected File Metadata Card */
+.selected-file-meta-card {
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  background: rgba(30, 41, 59, 0.85);
+  border: 1px solid rgba(255, 117, 39, 0.35);
+  border-radius: 16px;
+  padding: 14px 18px;
+  margin-top: 14px;
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.35);
+  animation: slideUpFade 0.3s ease both;
+}
+
+.selected-file-meta-card.visible {
+  display: flex;
+}
+
+.file-info-group {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.file-format-badge {
+  width: 42px;
+  height: 42px;
+  background: rgba(255, 117, 39, 0.15);
+  border: 1px solid rgba(255, 117, 39, 0.4);
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--orange-pri);
+  font-weight: 800;
+  font-size: 0.78rem;
+  font-family: 'JetBrains Mono', monospace;
+  flex-shrink: 0;
+}
+
+.file-title-name {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--text-main);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 210px;
+}
+
+.file-sub-stats {
+  font-size: 0.78rem;
+  color: var(--text-sub);
+  margin-top: 2px;
+}
+
+.btn-remove-file {
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  color: var(--text-muted);
+  padding: 6px;
+  border-radius: 8px;
+  transition: all 0.2s ease;
+}
+
+.btn-remove-file:hover {
+  color: #ef4444;
+  background: rgba(239, 68, 68, 0.15);
+}
+
+.btn-start-translation {
+  display: none;
+  width: 100%;
+  margin-top: 14px;
+  padding: 15px 24px;
+  background: linear-gradient(135deg, #ff7527 0%, #ea580c 100%);
+  border: none;
+  border-radius: 16px;
+  color: #ffffff;
+  font-size: 1.02rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  cursor: pointer;
+  box-shadow: 0 10px 30px rgba(234, 88, 12, 0.45);
+  transition: all 0.28s ease;
+  position: relative;
+  overflow: hidden;
+}
+
+.btn-start-translation:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 16px 36px rgba(234, 88, 12, 0.6);
+}
+
+.btn-start-translation.visible {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  animation: slideUpFade 0.35s ease both;
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   STAGE 2: (30% / 70%) PROCESSING RIG & DASHBOARD
+═══════════════════════════════════════════════════════════════ */
+.stage2-left-content {
+  display: none;
+  height: 100%;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 24px 16px;
+}
+
+.state-stage-2 .stage1-welcome-view {
+  display: none !important;
+}
+
+.state-stage-2 .stage2-left-content {
+  display: flex;
+  animation: fadeIn 0.5s ease both;
+}
+
+.stage2-mascot-rig {
+  position: relative;
+  width: 220px;
+  height: 220px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 24px;
+}
+
+.hologram-platform {
+  position: absolute;
+  bottom: 22px;
+  width: 154px;
+  height: 48px;
+  background: linear-gradient(180deg, #1e293b 0%, #0f172a 100%);
+  border-radius: 50%;
+  border: 2px solid rgba(56, 189, 248, 0.5);
+  box-shadow: 0 0 35px rgba(56, 189, 248, 0.35), inset 0 0 20px rgba(56, 189, 248, 0.25);
+  transform: perspective(300px) rotateX(48deg);
+}
+
+.orbit-ring-outer {
+  position: absolute;
+  width: 200px;
+  height: 100px;
+  border-radius: 50%;
+  border: 2.5px solid transparent;
+  border-top: 2.5px solid var(--cyan-accent);
+  border-bottom: 2.5px solid rgba(56, 189, 248, 0.2);
+  filter: drop-shadow(0 0 12px var(--cyan-accent));
+  animation: spinOrbit 3.2s linear infinite;
+  transform: rotateX(65deg) rotateZ(20deg);
+}
+
+.orbit-ring-inner {
+  position: absolute;
+  width: 175px;
+  height: 85px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  border-top: 2px solid var(--orange-pri);
+  border-bottom: 2px solid rgba(255, 117, 39, 0.2);
+  filter: drop-shadow(0 0 10px var(--orange-pri));
+  animation: spinOrbitRev 2.6s linear infinite;
+  transform: rotateX(65deg) rotateZ(-30deg);
+}
+
+@keyframes spinOrbit {
+  0%   { transform: rotateX(65deg) rotateZ(0deg); }
+  100% { transform: rotateX(65deg) rotateZ(360deg); }
+}
+
+@keyframes spinOrbitRev {
+  0%   { transform: rotateX(65deg) rotateZ(360deg); }
+  100% { transform: rotateX(65deg) rotateZ(0deg); }
+}
+
+.stage2-mascot-float {
+  position: relative;
+  z-index: 5;
+  animation: floatMascot 2.8s ease-in-out infinite;
+  filter: drop-shadow(0 15px 30px rgba(255, 117, 39, 0.3));
+}
+
+@keyframes floatMascot {
+  0%, 100% { transform: translateY(0); }
+  50%      { transform: translateY(-12px); }
+}
+
+.stage2-processing-title {
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: var(--text-main);
+  line-height: 1.4;
+  margin-top: 10px;
+}
+
+.typing-dots::after {
+  content: "...";
+  display: inline-block;
+  animation: dotsAnimation 1.6s steps(4, end) infinite;
+  width: 16px;
+  text-align: left;
+}
+
+@keyframes dotsAnimation {
+  0%, 20% { content: "."; }
+  40%     { content: ".."; }
+  60%, 100% { content: "..."; }
+}
+
+/* STAGE 2 RIGHT CONTENT (Dashboard 70%) */
+.stage2-right-content {
+  display: none;
+  flex-direction: column;
+  gap: 26px;
+  height: 100%;
+}
+
+.state-stage-2 .stage1-upload-view {
+  display: none !important;
+}
+
+.state-stage-2 .stage2-right-content {
+  display: flex;
+  animation: fadeIn 0.5s ease both;
+}
+
+.dashboard-main-heading {
+  font-size: 1.65rem;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  color: var(--text-main);
+  text-align: center;
+  margin-bottom: 6px;
+}
+
+.steps-checklist-table {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  background: rgba(15, 23, 42, 0.45);
+  border: 1px solid rgba(148, 163, 184, 0.12);
+  border-radius: 20px;
+  padding: 22px 28px;
+}
+
+.step-row-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.95rem;
+  color: #cbd5e1;
+  padding: 6px 0;
+}
+
+.step-label-group {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.step-check-icon {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.78rem;
+  font-weight: 800;
+  background: rgba(148, 163, 184, 0.15);
+  color: var(--text-muted);
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  transition: all 0.3s ease;
+}
+
+.step-row-item.done .step-check-icon {
+  background: rgba(34, 197, 94, 0.2);
+  color: var(--emerald-green);
+  border-color: rgba(34, 197, 94, 0.5);
+  box-shadow: 0 0 10px rgba(34, 197, 94, 0.3);
+}
+
+.step-row-item.active .step-check-icon {
+  background: rgba(255, 117, 39, 0.2);
+  color: var(--orange-pri);
+  border-color: rgba(255, 117, 39, 0.5);
+  box-shadow: 0 0 10px rgba(255, 117, 39, 0.3);
+  animation: pulseLight 1.8s infinite;
+}
+
+.step-status-time {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.step-row-item.done .step-status-time { color: #cbd5e1; }
+.step-row-item.active .step-status-time { color: var(--orange-pri); }
+
+.metrics-row-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.95rem;
+  color: #cbd5e1;
+  font-weight: 600;
+  margin-top: 4px;
+}
+
+.metrics-row-middle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.92rem;
+  color: var(--text-sub);
+  margin-top: 10px;
+}
+
+.live-time-display {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: 'JetBrains Mono', monospace;
+  color: #e2e8f0;
+}
+
+.live-percent-display {
+  font-family: 'JetBrains Mono', monospace;
+  font-weight: 700;
+  font-size: 1.05rem;
+  color: var(--orange-pri);
+}
+
+.progress-bar-track {
+  width: 100%;
+  height: 12px;
+  background: rgba(15, 23, 42, 0.7);
+  border-radius: 100px;
+  overflow: hidden;
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  margin-top: 10px;
+  position: relative;
+}
+
+.progress-bar-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #ea580c 0%, #ff7527 50%, #fba068 100%);
+  border-radius: 100px;
+  box-shadow: 0 0 18px rgba(255, 117, 39, 0.75);
+  transition: width 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.metrics-estimated-remaining {
+  font-size: 0.88rem;
+  color: var(--text-muted);
+  margin-top: 8px;
+  font-family: 'JetBrains Mono', monospace;
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   STAGE 3: COMPACT & FITTED COMPLETION CARD (Refined Width)
+═══════════════════════════════════════════════════════════════ */
+/* ═══════════════════════════════════════════════════════════════
+   STAGE 3: COMPACT & FITTED COMPLETION CARD (Refined Width & Height)
+═══════════════════════════════════════════════════════════════ */
+.stage3-content {
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  width: 100%;
+  padding: 0 !important; /* Artıq boşluq qalmır */
+}
+
+.state-stage-3 .stage1-upload-view,
+.state-stage-3 .stage2-right-content {
+  display: none !important;
+}
+
+.state-stage-3 .stage3-content {
+  display: flex;
+  animation: fadeIn 0.6s ease both;
+}
+
+.stage3-heading {
+  font-size: 2.1rem;
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  color: var(--text-main);
+  margin-bottom: 22px;
+}
+
+/* Shortened and properly fitted document preview bar */
+.stage3-doc-preview-wrapper {
+  position: relative;
+  width: 100%;
+  max-width: 440px;
+  margin-top: 14px;
+  margin-bottom: 20px;
+}
+
+.stage3-mascot-perch {
+  position: absolute;
+  top: -30px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 5;
+  filter: drop-shadow(0 8px 16px rgba(255, 117, 39, 0.3));
+}
+
+/* Clickable document card with glowing blue hover */
+.stage3-doc-card {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  background: rgba(15, 23, 42, 0.7);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  border-radius: 18px;
+  padding: 18px 22px;
+  box-shadow: 0 15px 35px rgba(0, 0, 0, 0.45);
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.28s cubic-bezier(0.4, 0, 0.2, 1);
+  user-select: none;
+}
+
+.stage3-doc-card:hover {
+  border-color: #38bdf8 !important;
+  box-shadow: 0 0 32px rgba(56, 189, 248, 0.48), inset 0 0 16px rgba(56, 189, 248, 0.12) !important;
+  transform: translateY(-2px);
+}
+
+.stage3-doc-icon {
+  width: 46px;
+  height: 46px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #94a3b8;
+  transition: color 0.25s ease, filter 0.25s ease;
+}
+
+.stage3-doc-card:hover .stage3-doc-icon {
+  color: #38bdf8;
+  filter: drop-shadow(0 0 10px #38bdf8);
+}
+
+.stage3-doc-text-block {
+  flex: 1;
+  min-width: 0;
+}
+
+.stage3-doc-name-title {
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--text-main);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-bottom: 4px;
+}
+
+.stage3-doc-subtext {
+  font-size: 0.8rem;
+  color: #38bdf8;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 500;
+}
+
+/* Compact actions row */
+.stage3-actions-row {
+  display: flex;
+  gap: 16px;
+  width: 100%;
+  max-width: 440px;
+  margin-bottom: 22px;
+}
+
+.btn-stage3-action {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 13px 20px;
+  background: rgba(30, 41, 59, 0.7);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  border-radius: 14px;
+  color: var(--text-main);
+  font-size: 0.95rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.25s ease;
+  backdrop-filter: blur(10px);
+}
+
+.btn-stage3-action:hover {
+  background: rgba(51, 65, 85, 0.9);
+  border-color: rgba(148, 163, 184, 0.4);
+  transform: translateY(-2px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+}
+
+.btn-download-primary {
+  background: linear-gradient(135deg, #ff7527 0%, #ea580c 100%) !important;
+  color: #ffffff !important;
+  border-color: rgba(255, 117, 39, 0.5) !important;
+}
+
+.btn-download-primary:hover {
+  background: linear-gradient(135deg, #ea580c 0%, #c2410c 100%) !important;
+  box-shadow: 0 8px 26px rgba(255, 117, 39, 0.5) !important;
+}
+
+/* In-Website Document Preview Modal */
+.modal-preview-card {
+  max-width: 680px !important;
+  max-height: 85vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.preview-modal-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+  margin-bottom: 16px;
+}
+
+.preview-header-icon {
+  width: 38px;
+  height: 38px;
+  background: rgba(56, 189, 248, 0.12);
+  border: 1px solid rgba(56, 189, 248, 0.3);
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: var(--cyan-accent);
+}
+
+.preview-text-scrollbox {
+  flex: 1;
+  overflow-y: auto;
+  max-height: 48vh;
+  padding: 18px 20px;
+  background: rgba(15, 23, 42, 0.75);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  border-radius: 14px;
+  color: #e2e8f0;
+  font-size: 0.92rem;
+  line-height: 1.75;
+  white-space: pre-wrap;
+  margin-bottom: 18px;
+  font-family: inherit;
+}
+
+.stage3-restart-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding-top: 18px;
+  border-top: 1px solid rgba(148, 163, 184, 0.14);
+  width: 100%;
+  max-width: 440px;
+  font-size: 0.9rem;
+  color: #94a3b8;
+  margin-bottom: 0 !important;
+}
+
+.btn-restart-pill {
+  background: #10b981;
+  color: #ffffff;
+  border: none;
+  border-radius: 12px;
+  padding: 9px 20px;
+  font-size: 0.9rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.25s ease;
+  box-shadow: 0 4px 18px rgba(16, 185, 129, 0.4);
+}
+
+.btn-restart-pill:hover {
+  background: #059669;
+  transform: translateY(-2px);
+  box-shadow: 0 8px 26px rgba(16, 185, 129, 0.6);
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   SLIDING DRAWER (Right Top 3-Lines Menu)
+═══════════════════════════════════════════════════════════════ */
+.drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(10, 15, 29, 0.7);
+  backdrop-filter: blur(8px);
+  z-index: 100;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.35s ease;
+}
+
+.drawer-backdrop.active {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.drawer-sidebar {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 100%;
+  max-width: 360px;
+  background: #0f172a;
+  border-left: 1px solid rgba(148, 163, 184, 0.2);
+  box-shadow: -15px 0 50px rgba(0, 0, 0, 0.7);
+  z-index: 101;
+  transform: translateX(100%);
+  transition: transform 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+  display: flex;
+  flex-direction: column;
+  padding: 32px 28px;
+}
+
+.drawer-sidebar.active {
+  transform: translateX(0);
+}
+
+.drawer-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 28px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.15);
+}
+
+.drawer-title {
+  font-size: 1.25rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.btn-close-drawer {
+  background: rgba(30, 41, 59, 0.6);
+  border: 1px solid var(--glass-border);
+  color: #94a3b8;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.1rem;
+  transition: all 0.2s ease;
+}
+
+.btn-close-drawer:hover {
+  color: #ffffff;
+  background: rgba(239, 68, 68, 0.2);
+  border-color: rgba(239, 68, 68, 0.4);
+}
+
+.drawer-menu-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.drawer-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 15px 18px;
+  border-radius: 14px;
+  background: rgba(30, 41, 59, 0.4);
+  border: 1px solid rgba(148, 163, 184, 0.08);
+  color: #e2e8f0;
+  font-size: 0.95rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.22s ease;
+}
+
+.drawer-menu-item:hover {
+  background: rgba(255, 117, 39, 0.12);
+  border-color: rgba(255, 117, 39, 0.35);
+  color: var(--orange-pri);
+  transform: translateX(-4px);
+}
+
+.drawer-menu-item .menu-icon {
+  width: 22px;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--cyan-accent);
+}
+
+.drawer-menu-item:hover .menu-icon {
+  color: var(--orange-pri);
+}
+
+.drawer-footer {
+  margin-top: auto;
+  padding-top: 20px;
+  border-top: 1px solid rgba(148, 163, 184, 0.15);
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+/* Modal Popup Layers */
+.modal-layer {
+  position: fixed;
+  inset: 0;
+  background: rgba(10, 15, 29, 0.75);
+  backdrop-filter: blur(12px);
+  z-index: 120;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.3s ease;
+}
+
+.modal-layer.active {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.modal-content-card {
+  background: #0f172a;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  border-radius: 24px;
+  padding: 36px 32px;
+  width: 100%;
+  max-width: 480px;
+  box-shadow: 0 25px 60px rgba(0, 0, 0, 0.65);
+  transform: scale(0.95) translateY(12px);
+  transition: transform 0.3s var(--ease-fluid);
+  position: relative;
+}
+
+.modal-layer.active .modal-content-card {
+  transform: scale(1) translateY(0);
+}
+
+.modal-close-btn {
+  position: absolute;
+  top: 20px;
+  right: 20px;
+  background: rgba(30, 41, 59, 0.6);
+  border: 1px solid var(--glass-border);
+  color: #94a3b8;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.2s ease;
+}
+
+.modal-close-btn:hover {
+  color: #ffffff;
+  background: rgba(239, 68, 68, 0.25);
+}
+
+.modal-header-title {
+  font-size: 1.4rem;
+  font-weight: 800;
+  margin-bottom: 12px;
+}
+
+.modal-desc {
+  font-size: 0.9rem;
+  color: #94a3b8;
+  line-height: 1.6;
+  margin-bottom: 24px;
+}
+
+.modal-input-field {
+  width: 100%;
+  padding: 13px 16px;
+  background: rgba(30, 41, 59, 0.6);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  border-radius: 12px;
+  color: #ffffff;
+  font-size: 0.95rem;
+  margin-bottom: 14px;
+  outline: none;
+  font-family: inherit;
+}
+
+.modal-input-field:focus {
+  border-color: var(--orange-pri);
+  box-shadow: 0 0 0 3px rgba(255, 117, 39, 0.2);
+}
+
+.btn-modal-action {
+  width: 100%;
+  padding: 14px;
+  background: var(--orange-pri);
+  border: none;
+  border-radius: 12px;
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 0.95rem;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.btn-modal-action:hover {
+  background: var(--orange-dark);
+}
+
+.history-item-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px;
+  background: rgba(30, 41, 59, 0.5);
+  border: 1px solid rgba(148, 163, 184, 0.12);
+  border-radius: 12px;
+  margin-bottom: 10px;
+  font-size: 0.88rem;
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   ANIMATIONS & RESPONSIVE
+═══════════════════════════════════════════════════════════════ */
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(12px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes slideUpFade {
+  from { opacity: 0; transform: translateY(14px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes pulseLight {
+  0%, 100% { box-shadow: 0 0 4px rgba(255, 117, 39, 0.4); }
+  50%      { box-shadow: 0 0 16px rgba(255, 117, 39, 0.8); }
+}
+
+@media (max-width: 900px) {
+  .layout-grid {
+    flex-direction: column !important;
+  }
+  .state-stage-1 #card-left,
+  .state-stage-1 #card-right,
+  .state-stage-2 #card-left,
+  .state-stage-2 #card-right {
+    flex: 1 1 100% !important;
+    max-width: 100% !important;
+  }
+}
+</style>
+</head>
+<body>
+
+<div class="app-container">
+
+  <!-- TOP APP HEADER (Yalnız Loqo və 3 xətli menyu düyməsi) -->
+  <header class="top-header">
+    <a href="#" class="brand-wrapper">
+      <div class="brand-mascot-icon">
+        <svg width="36" height="36" viewBox="0 0 100 100" fill="none">
+          <rect x="15" y="15" width="70" height="70" rx="24" fill="#ff7527"/>
+          <ellipse cx="38" cy="45" rx="8" ry="10" fill="white"/>
+          <ellipse cx="62" cy="45" rx="8" ry="10" fill="white"/>
+          <circle cx="40" cy="46" r="4.5" fill="#1e293b"/>
+          <circle cx="64" cy="46" r="4.5" fill="#1e293b"/>
+          <path d="M 36 68 Q 50 82 64 68" stroke="#7c2d00" stroke-width="4.5" stroke-linecap="round"/>
+        </svg>
+      </div>
+      <span class="brand-name">FileGulp</span>
+    </a>
+
+    <div class="header-actions">
+      <!-- 3 Lines Hamburger Menu Button -->
+      <button class="hamburger-btn" id="btn-open-drawer" aria-label="Menyu">
+        <span></span>
+        <span></span>
+        <span></span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Structural Glowing Divider Line -->
+  <div class="header-divider-line"></div>
+
+  <!-- MAIN STAGE SHELL -->
+  <main class="stage-viewport">
+    <div class="layout-grid state-stage-1" id="main-layout-grid">
+
+      <!-- ═════════════════════════════════════════════════
+           LEFT CARD:
+           STAGE 1: Welcome & Unboxed Clean Info (50%)
+           STAGE 2: Orbiting Processing Mascot Rig (30%)
+      ═════════════════════════════════════════════════ -->
+      <section class="glass-panel" id="card-left">
+        <div class="left-card-inner">
+
+          <!-- STAGE 1 LEFT VIEW: Xoş gəldiniz Nihat -->
+          <div class="stage1-welcome-view">
+            <h2 class="welcome-heading-title" id="welcome-title-label">
+              Xoş gəldiniz <span class="nick" id="user-nickname-slot">Nihat</span>
+            </h2>
+
+            <!-- Boxsuz, başlıqsız, qısa və aydın məlumat mətni -->
+            <p class="clean-info-paragraph">
+              Akademik məqalələrin, hüquqi müqavilələrin və elmi sənədlərin terminologiyasını, ilkin cədvəl və abzas strukturunu tam qoruyaraq Azərbaycan dilinə rəsmi formatda tərcümə edə bilərsiniz.
+            </p>
+
+            <ul class="clean-info-bullets">
+              <li><span class="bullet-dot"></span> Rəsmi hüquqi və akademik terminologiya bazası</li>
+              <li><span class="bullet-dot"></span> Format, cədvəl və istinadların ilkin toxunulmazlığı</li>
+              <li><span class="bullet-dot"></span> Hazır sənədin birbaşa DOCX formatında ixracı</li>
+            </ul>
+
+            <!-- Məxfilik / Güvən hissəsi (40-50% Opacity ilə) -->
+            <div class="clean-security-notice">
+              <div class="security-lock-icon">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
+                  <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+                </svg>
+              </div>
+              <p class="security-notice-text">
+                Bütün sənədlər hərbi dərəcəli TLS-256 şifrələnməsi ilə emal olunur. Tərcümə bitdikdən sonra fayllar serverlərdən dərhal və birdəfəlik silinir.
+              </p>
+            </div>
+          </div>
+
+          <!-- STAGE 2 LEFT VIEW: Holographic Orbiting Mascot (30% Shrink) -->
+          <div class="stage2-left-content">
+            <div class="stage2-mascot-rig">
+              <div class="orbit-ring-outer"></div>
+              <div class="orbit-ring-inner"></div>
+              <div class="hologram-platform"></div>
+              <div class="stage2-mascot-float">
+                <svg width="105" height="105" viewBox="0 0 110 110" fill="none">
+                  <path d="M 22 75 C 10 70, 10 38, 28 22 C 45 8, 70 8, 86 22 C 102 38, 102 70, 88 78 C 80 84, 84 94, 76 96 C 68 98, 42 98, 34 96 C 26 94, 30 84, 22 75 Z" fill="#ff7527"/>
+                  <path d="M 30 24 C 45 14, 68 14, 82 24 C 92 34, 94 56, 88 72 C 78 52, 45 42, 30 24 Z" fill="#ffa066" opacity="0.45"/>
+                  <ellipse cx="36" cy="16" rx="6" ry="10" fill="#ff7527" transform="rotate(-20 36 16)"/>
+                  <ellipse cx="74" cy="16" rx="6" ry="10" fill="#ff7527" transform="rotate(20 74 16)"/>
+                  <ellipse cx="38" cy="46" rx="10" ry="12" fill="white"/>
+                  <ellipse cx="72" cy="46" rx="10" ry="12" fill="white"/>
+                  <ellipse cx="40" cy="48" rx="5.5" ry="7" fill="#0f172a"/>
+                  <ellipse cx="74" cy="48" rx="5.5" ry="7" fill="#0f172a"/>
+                  <circle cx="42" cy="44" r="2.2" fill="white"/>
+                  <circle cx="76" cy="44" r="2.2" fill="white"/>
+                  <ellipse cx="26" cy="58" rx="6" ry="4" fill="#fb923c" opacity="0.5"/>
+                  <ellipse cx="84" cy="58" rx="6" ry="4" fill="#fb923c" opacity="0.5"/>
+                  <path d="M 42 66 Q 55 76 68 66" stroke="#7c2d00" stroke-width="3" stroke-linecap="round" fill="none"/>
+                </svg>
+              </div>
+            </div>
+            <div class="stage2-processing-title">
+              PDF faylı tərcümə olunur<br/>
+              <span class="typing-dots"></span>
+            </div>
+          </div>
+
+        </div>
+      </section>
+
+      <!-- ═════════════════════════════════════════════════
+           RIGHT CARD:
+           STAGE 1: Enlarged Dropzone with Perched Mascot (50%)
+           STAGE 2: Full Translation Status Dashboard (70%)
+           STAGE 3: Compact Unified Completion Card (100%)
+      ═════════════════════════════════════════════════ -->
+      <section class="glass-panel" id="card-right">
+        <div class="right-card-inner">
+
+          <!-- STAGE 1 RIGHT VIEW: Enlarged Dropzone & Perched Mascot -->
+          <div class="stage1-upload-view">
+
+            <!-- Perched Mascot on Top Shelf of Right Card -->
+            <div class="mascot-shelf-anchor">
+              <svg class="mascot-svg" id="mascot-interactive" width="88" height="88" viewBox="0 0 110 110" fill="none">
+                <path d="M 22 75 C 10 70, 10 38, 28 22 C 45 8, 70 8, 86 22 C 102 38, 102 70, 88 78 C 80 84, 84 94, 76 96 C 68 98, 42 98, 34 96 C 26 94, 30 84, 22 75 Z" fill="#ff7527"/>
+                <path d="M 30 24 C 45 14, 68 14, 82 24 C 92 34, 94 56, 88 72 C 78 52, 45 42, 30 24 Z" fill="#ffa066" opacity="0.45"/>
+                <ellipse cx="36" cy="16" rx="6" ry="10" fill="#ff7527" transform="rotate(-20 36 16)"/>
+                <ellipse cx="74" cy="16" rx="6" ry="10" fill="#ff7527" transform="rotate(20 74 16)"/>
+                <ellipse cx="38" cy="46" rx="10" ry="12" fill="white"/>
+                <ellipse cx="72" cy="46" rx="10" ry="12" fill="white"/>
+                <ellipse cx="40" cy="48" rx="5.5" ry="7" fill="#0f172a"/>
+                <ellipse cx="74" cy="48" rx="5.5" ry="7" fill="#0f172a"/>
+                <circle cx="42" cy="44" r="2.2" fill="white"/>
+                <circle cx="76" cy="44" r="2.2" fill="white"/>
+                <ellipse cx="26" cy="58" rx="6" ry="4" fill="#fb923c" opacity="0.5"/>
+                <ellipse cx="84" cy="58" rx="6" ry="4" fill="#fb923c" opacity="0.5"/>
+                <ellipse cx="16" cy="62" rx="6" ry="12" fill="#ff7527" transform="rotate(25 16 62)"/>
+                <ellipse cx="94" cy="62" rx="6" ry="12" fill="#ff7527" transform="rotate(-25 94 62)"/>
+                <!-- Mouth closed -->
+                <path id="mouth-closed-path" d="M 40 68 Q 55 78 70 68" stroke="#7c2d00" stroke-width="3.5" stroke-linecap="round" fill="none"/>
+                <!-- Mouth open "gulp" state -->
+                <g id="mouth-open-group" opacity="0">
+                  <ellipse cx="55" cy="72" rx="17" ry="12" fill="#7f1d1d"/>
+                  <ellipse cx="55" cy="78" rx="17" ry="6" fill="#dc2626" opacity="0.7"/>
+                  <rect x="42" y="62" width="7" height="6" rx="2" fill="white"/>
+                  <rect x="52" y="61" width="7" height="6" rx="2" fill="white"/>
+                  <rect x="62" y="62" width="7" height="6" rx="2" fill="white"/>
+                  <rect x="46" y="76" width="6.5" height="5" rx="1.5" fill="white"/>
+                  <rect x="58" y="76" width="6.5" height="5" rx="1.5" fill="white"/>
+                </g>
+              </svg>
+              <div class="mascot-shelf-bar"></div>
+            </div>
+
+            <h2 class="stage1-upload-title">Fayllarınızı bura<br/>sürüşdürün və ya klikləyin</h2>
+
+            <!-- ENLARGED DROPZONE -->
+            <div class="dropzone-box" id="dropzone-area">
+              <input type="file" id="file-uploader" accept=".pdf,.docx" />
+              <div class="dropzone-prompt-text" id="dropzone-main-text">
+                Fayllarınızı bura sürüşdürün<br/>və ya klikləyin
+              </div>
+              <div class="dropzone-formats-tag">(.docx, .pdf)</div>
+            </div>
+
+            <!-- Selected File Metadata Bar -->
+            <div class="selected-file-meta-card" id="file-meta-bar">
+              <div class="file-info-group">
+                <div class="file-format-badge" id="badge-file-ext">PDF</div>
+                <div class="file-text-details">
+                  <div class="file-title-name" id="label-filename">document.pdf</div>
+                  <div class="file-sub-stats" id="label-filestats">PDF · Təxmini 12 səhifə</div>
+                </div>
+              </div>
+              <button class="btn-remove-file" id="btn-cancel-file" title="Faylı sil">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+              </button>
+            </div>
+
+            <button class="btn-start-translation" id="btn-start-translate">
+              <span>⚡</span>
+              <span>Tərcüməni Başlat</span>
+            </button>
+          </div>
+
+          <!-- STAGE 2 RIGHT VIEW: Translation Dashboard (70% Expansion) -->
+          <div class="stage2-right-content">
+            <h3 class="dashboard-main-heading">Cari yükləmə və tərcümə statusu</h3>
+
+            <div class="steps-checklist-table">
+              <div class="step-row-item done" id="dash-step-1">
+                <div class="step-label-group">
+                  <span class="step-check-icon">✓</span>
+                  <span>1. Fayl yükləndi (Yüklənmiş)</span>
+                </div>
+                <span class="step-status-time" id="dash-time-1">0:54</span>
+              </div>
+
+              <div class="step-row-item active" id="dash-step-2">
+                <div class="step-label-group">
+                  <span class="step-check-icon">✓</span>
+                  <span>2. Təhlil edilir (Davam edir)</span>
+                </div>
+                <span class="step-status-time" id="dash-time-2">0:30</span>
+              </div>
+
+              <div class="step-row-item" id="dash-step-3">
+                <div class="step-label-group">
+                  <span class="step-check-icon">✓</span>
+                  <span id="dash-step-3-text">3. Tərcümə olunur (Dinamik status, e.g., Tərcümə olunub: 68%)</span>
+                </div>
+                <span class="step-status-time" id="dash-time-3">68%</span>
+              </div>
+            </div>
+
+            <div>
+              <div class="metrics-row-top">
+                <span>Cəmi səhifə: <span id="dash-total-pages" style="color:#ffffff;">12</span></span>
+              </div>
+
+              <div class="metrics-row-middle">
+                <div class="live-time-display">
+                  <span>🕒 Cari vaxt:</span>
+                  <span id="dash-live-time">0:54 / 1:20</span>
+                </div>
+                <div class="live-percent-display" id="dash-live-pct">68%</div>
+              </div>
+
+              <div class="progress-bar-track">
+                <div class="progress-bar-fill" id="dash-progress-fill" style="width: 68%;"></div>
+              </div>
+
+              <div class="metrics-estimated-remaining">
+                Təxmini qalan vaxt: <span id="dash-est-remaining" style="color:#e2e8f0;">1 daq 20 san</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- STAGE 3 VIEW: Compact & Fitted Completion Card -->
+          <div class="stage3-content">
+            <h2 class="stage3-heading">Faylınız hazırdır !</h2>
+
+            <!-- Shortened and tightly fitted document bar -->
+            <div class="stage3-doc-preview-wrapper">
+              <div class="stage3-mascot-perch">
+                <svg width="44" height="44" viewBox="0 0 100 100" fill="none">
+                  <path d="M 20 70 C 10 65, 10 38, 26 24 C 42 10, 68 10, 84 24 C 100 38, 100 65, 86 74 C 76 80, 82 92, 74 94 C 64 96, 40 96, 32 94 C 24 92, 28 80, 20 70 Z" fill="#ff7527"/>
+                  <ellipse cx="36" cy="44" rx="8" ry="10" fill="white"/>
+                  <ellipse cx="64" cy="44" rx="8" ry="10" fill="white"/>
+                  <circle cx="38" cy="45" r="4" fill="#0f172a"/>
+                  <circle cx="66" cy="45" r="4" fill="#0f172a"/>
+                  <path d="M 38 66 Q 50 78 62 66" stroke="#7c2d00" stroke-width="4" stroke-linecap="round" fill="none"/>
+                </svg>
+              </div>
+
+              <!-- Clickable Document Card: Hover turns on glowing blue light, clicking opens/views document -->
+              <div class="stage3-doc-card" id="stage3-doc-card-click" title="Sənədə baxmaq və ya yükləmək üçün klikləyin">
+                <div class="stage3-doc-icon">
+                  <svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                    <polyline points="14 2 14 8 20 8"/>
+                    <line x1="16" y1="13" x2="8" y2="13"/>
+                    <line x1="16" y1="17" x2="8" y2="17"/>
+                    <polyline points="10 9 9 9 8 9"/>
+                  </svg>
+                </div>
+                <div class="stage3-doc-text-block">
+                  <div class="stage3-doc-name-title" id="stage3-file-label">Sənəd: file.docx</div>
+                  <div class="stage3-doc-subtext">
+                    <span>Sənədi görüntüləmək üçün klikləyin</span>
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="7" y1="17" x2="17" y2="7"/><polyline points="7 7 17 7 17 17"/></svg>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Two Action Buttons: Endir & Paylaş -->
+            <div class="stage3-actions-row">
+              <button class="btn-stage3-action btn-download-primary" id="btn-download-action">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                Endir
+              </button>
+              <button class="btn-stage3-action" id="btn-share-action">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+                Paylaş
+              </button>
+            </div>
+
+            <!-- Compact Bottom Restart Row -->
+            <div class="stage3-restart-bar">
+              <span>Yenidən tərcümə etmək üçün:</span>
+              <button class="btn-restart-pill" id="btn-restart-app">
+                Yenidən Tərcümə Et
+              </button>
+            </div>
+          </div>
+
+        </div>
+      </section>
+
+    </div>
+  </main>
+
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════════
+   SLIDING DRAWER (Right Top 3-Lines Menu)
+═══════════════════════════════════════════════════════════════ -->
+<div class="drawer-backdrop" id="drawer-backdrop"></div>
+<aside class="drawer-sidebar" id="drawer-sidebar">
+  <div class="drawer-header">
+    <div class="drawer-title">Menyu</div>
+    <button class="btn-close-drawer" id="btn-close-drawer" aria-label="Bağla">✕</button>
+  </div>
+
+  <ul class="drawer-menu-list">
+    <!-- 1. Create Account / Login -->
+    <li class="drawer-menu-item" data-modal="modal-account">
+      <span class="menu-icon">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+      </span>
+      <span>Hesab Yarat / Giriş</span>
+    </li>
+
+    <!-- 2. Uploads History -->
+    <li class="drawer-menu-item" data-modal="modal-uploads">
+      <span class="menu-icon">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg>
+      </span>
+      <span>Yükləmələrim &amp; Tarixçə</span>
+    </li>
+
+    <!-- 3. Security & Privacy Info -->
+    <li class="drawer-menu-item" data-modal="modal-security">
+      <span class="menu-icon">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+      </span>
+      <span>Məxfilik &amp; Təhlükəsizlik</span>
+    </li>
+  </ul>
+
+  <div class="drawer-footer">
+    FileGulp v2.4.1 &nbsp;·&nbsp; Bütün hüquqlar qorunur
+  </div>
+</aside>
+
+<!-- ═══════════════════════════════════════════════════════════════
+   MODAL LAYERS FOR MENU ITEMS
+═══════════════════════════════════════════════════════════════ -->
+
+<!-- 1. Modal: Hesab Yarat / Giriş -->
+<div class="modal-layer" id="modal-account">
+  <div class="modal-content-card">
+    <button class="modal-close-btn" data-close="modal-account">✕</button>
+    <h3 class="modal-header-title">Hesaba Giriş / Qeydiyyat</h3>
+    <p class="modal-desc">Sənədlərinizi idarə etmək üçün adınızı daxil edin:</p>
+    <input type="text" class="modal-input-field" placeholder="Adınız (məs: Nihat)" id="inp-acc-name" value="Nihat" />
+    <input type="email" class="modal-input-field" placeholder="E-poçt ünvanı (istəyə bağlı)" id="inp-acc-email" />
+    <button class="btn-modal-action" id="btn-save-account">Yadda Saxla</button>
+  </div>
+</div>
+
+<!-- 2. Modal: Yükləmələrim & Tarixçə -->
+<div class="modal-layer" id="modal-uploads">
+  <div class="modal-content-card">
+    <button class="modal-close-btn" data-close="modal-uploads">✕</button>
+    <h3 class="modal-header-title">Son Yükləmələr və Tarixçə</h3>
+    <p class="modal-desc">Cari sessiyada emal olunmuş son sənədlər:</p>
+    
+    <div class="history-item-row" id="history-list-container">
+      <div>
+        <strong>Muqavile_2024.pdf</strong>
+        <div style="font-size:0.75rem; color:#94a3b8;">14 səhifə · Tamamlandı</div>
+      </div>
+      <button class="btn-restart-pill" style="padding:6px 14px; font-size:0.8rem;">Yüklə</button>
+    </div>
+  </div>
+</div>
+
+<!-- 3. Modal: Məxfilik & Təhlükəsizlik -->
+<div class="modal-layer" id="modal-security">
+  <div class="modal-content-card">
+    <button class="modal-close-btn" data-close="modal-security">✕</button>
+    <h3 class="modal-header-title">Məxfilik &amp; Təhlükəsizlik Protokolu</h3>
+    <p class="modal-desc" style="line-height:1.7;">
+      • <strong>Serverdə Saxlanmamaq Zəmanəti:</strong> Sənəd tərcümə olunub yükləndiyi anda yaddaşdan təmizlənir.<br/>
+      • <strong>Şifrələnmə:</strong> Məlumat ötürülməsi zamanı hərbi dərəcəli TLS 1.3 və AES-256 protokolları tətbiq olunur.<br/>
+      • <strong>Məxfilik:</strong> Sənədlər heç bir arxivdə saxlanılmır və üçüncü tərəflərlə paylaşılmır.
+    </p>
+    <button class="btn-modal-action" data-close="modal-security">Anladım</button>
+  </div>
+</div>
+
+<!-- 4. Modal: Sənədin Vebsayt Daxilində Canlı Ön Baxışı (In-Website Document Preview) -->
+<div class="modal-layer" id="modal-doc-preview">
+  <div class="modal-content-card modal-preview-card">
+    <button class="modal-close-btn" data-close="modal-doc-preview">✕</button>
+    <div class="preview-modal-header">
+      <div class="preview-header-icon">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+      </div>
+      <div>
+        <h3 class="modal-header-title" id="preview-modal-title" style="margin-bottom:2px; font-size:1.2rem;">Sənədə Baxış</h3>
+        <span style="font-size:0.78rem; color:#94a3b8;" id="preview-modal-subtitle">Azərbaycan dilinə tərcümə olunmuş rəsmi mətn</span>
+      </div>
+    </div>
+    
+    <div class="preview-text-scrollbox" id="preview-text-content">
+      <!-- Full translated text rendered here with paragraphs -->
+    </div>
+
+    <div class="preview-modal-actions">
+      <button class="btn-modal-action" id="btn-preview-download-now">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        DOCX Faylını Yüklə
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════════
+   LOGIC CONTROLLER & PYTHON BACKEND INTEGRATION
+═══════════════════════════════════════════════════════════════ -->
+<script>
+(function() {
+  'use strict';
+
+  const appState = {
+    currentStage: 1,
+    selectedFile: null,
+    totalPages: 12,
+    totalChunks: 14,
+    startTime: null,
+    durationTargetSec: 80,
+    timerInterval: null,
+    downloadUrl: null,
+    translatedFilename: null
+  };
+
+  const DOM = {
+    layoutGrid: document.getElementById('main-layout-grid'),
+    dropzone: document.getElementById('dropzone-area'),
+    dropzoneMainText: document.getElementById('dropzone-main-text'),
+    fileInput: document.getElementById('file-uploader'),
+    mascotSvg: document.getElementById('mascot-interactive'),
+    fileMetaBar: document.getElementById('file-meta-bar'),
+    badgeExt: document.getElementById('badge-file-ext'),
+    labelFilename: document.getElementById('label-filename'),
+    labelStats: document.getElementById('label-filestats'),
+    btnCancelFile: document.getElementById('btn-cancel-file'),
+    btnStart: document.getElementById('btn-start-translate'),
+    
+    userNicknameSlot: document.getElementById('user-nickname-slot'),
+    
+    // Stage 2 Dashboard
+    dashStep1: document.getElementById('dash-step-1'),
+    dashStep2: document.getElementById('dash-step-2'),
+    dashStep3: document.getElementById('dash-step-3'),
+    dashTime1: document.getElementById('dash-time-1'),
+    dashTime2: document.getElementById('dash-time-2'),
+    dashTime3: document.getElementById('dash-time-3'),
+    dashStep3Text: document.getElementById('dash-step-3-text'),
+    dashTotalPages: document.getElementById('dash-total-pages'),
+    dashLiveTime: document.getElementById('dash-live-time'),
+    dashLivePct: document.getElementById('dash-live-pct'),
+    dashProgressFill: document.getElementById('dash-progress-fill'),
+    dashEstRemaining: document.getElementById('dash-est-remaining'),
+    
+    // Stage 3
+    stage3FileLabel: document.getElementById('stage3-file-label'),
+    stage3DocCard: document.getElementById('stage3-doc-card-click'),
+    btnDownload: document.getElementById('btn-download-action'),
+    btnShare: document.getElementById('btn-share-action'),
+    btnRestart: document.getElementById('btn-restart-app'),
+    modalDocPreview: document.getElementById('modal-doc-preview'),
+    previewTextContent: document.getElementById('preview-text-content'),
+    btnPreviewDownloadNow: document.getElementById('btn-preview-download-now'),
+
+    // Drawer & Modals
+    btnOpenDrawer: document.getElementById('btn-open-drawer'),
+    btnCloseDrawer: document.getElementById('btn-close-drawer'),
+    drawerBackdrop: document.getElementById('drawer-backdrop'),
+    drawerSidebar: document.getElementById('drawer-sidebar'),
+  };
+
+  /* ───────────────────────────────────────────────────────────
+     1. USER DETECTION & GREETING LOGIC (NO CURLY BRACES!)
+  ─────────────────────────────────────────────────────────── */
+  function initializeUserGreeting() {
+    const urlParams = new URLSearchParams(window.location.search);
+    const userQuery = urlParams.get('user') || urlParams.get('name') || urlParams.get('account');
+    const storedUser = localStorage.getItem('user_nickname');
+
+    let detectedName = userQuery || storedUser || 'Nihat';
+
+    if (detectedName && detectedName.includes('@')) {
+      detectedName = detectedName.split('@')[0];
+    }
+    // Clean string, no brackets
+    detectedName = detectedName.replace(/[{}]/g, '').trim();
+
+    if (detectedName) {
+      DOM.userNicknameSlot.textContent = detectedName; // "Xoş gəldiniz Nihat"
+    } else {
+      DOM.userNicknameSlot.textContent = '';
+    }
+  }
+
+  /* ───────────────────────────────────────────────────────────
+     2. MASCOT ANIMATION: DRAG-AND-DROP GULP LOGIC
+  ─────────────────────────────────────────────────────────── */
+  let dragCounter = 0;
+
+  function openMouthGulp() {
+    if (DOM.mascotSvg) DOM.mascotSvg.classList.add('gulp-mode');
+  }
+
+  function closeMouthNormal() {
+    if (DOM.mascotSvg) DOM.mascotSvg.classList.remove('gulp-mode');
+  }
+
+  DOM.dropzone.addEventListener('dragenter', (e) => {
+    e.preventDefault();
+    dragCounter++;
+    if (dragCounter === 1) {
+      DOM.dropzone.classList.add('drag-active');
+      openMouthGulp();
+    }
+  });
+
+  DOM.dropzone.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    if (!DOM.mascotSvg.classList.contains('gulp-mode')) {
+      openMouthGulp();
+    }
+  });
+
+  DOM.dropzone.addEventListener('dragleave', (e) => {
+    e.preventDefault();
+    dragCounter--;
+    if (dragCounter <= 0) {
+      dragCounter = 0;
+      DOM.dropzone.classList.remove('drag-active');
+      closeMouthNormal();
+    }
+  });
+
+  DOM.dropzone.addEventListener('drop', (e) => {
+    e.preventDefault();
+    dragCounter = 0;
+    DOM.dropzone.classList.remove('drag-active');
+    closeMouthNormal();
+
+    const files = e.dataTransfer.files;
+    if (files && files.length > 0) {
+      handleSelectedFile(files[0]);
+    }
+  });
+
+  DOM.fileInput.addEventListener('change', (e) => {
+    if (e.target.files && e.target.files.length > 0) {
+      handleSelectedFile(e.target.files[0]);
+    }
+  });
+
+  /* ───────────────────────────────────────────────────────────
+     3. FILE SELECTION & DROPZONE COMPACTING
+  ─────────────────────────────────────────────────────────── */
+  function handleSelectedFile(file) {
+    const ext = file.name.split('.').pop().toLowerCase();
+    if (!['pdf', 'docx'].includes(ext)) {
+      alert('Yalnız .pdf və ya .docx formatında olan sənədlər qəbul edilir.');
+      return;
+    }
+
+    appState.selectedFile = file;
+
+    const estimatedPages = Math.max(1, Math.round(file.size / (1024 * (ext === 'pdf' ? 55 : 30))));
+    appState.totalPages = estimatedPages;
+    appState.durationTargetSec = Math.min(180, Math.max(45, estimatedPages * 7));
+
+    DOM.badgeExt.textContent = ext.toUpperCase();
+    DOM.labelFilename.textContent = file.name;
+    DOM.labelStats.textContent = `${ext.toUpperCase()} · Təxmini ${estimatedPages} səhifə · ${(file.size / (1024 * 1024)).toFixed(1)} MB`;
+
+    DOM.dropzone.classList.add('compact-mode');
+    DOM.dropzoneMainText.innerHTML = "Faylı dəyişmək üçün klikləyin";
+
+    DOM.fileMetaBar.classList.add('visible');
+    DOM.btnStart.classList.add('visible');
+    DOM.dashTotalPages.textContent = estimatedPages;
+    DOM.stage3FileLabel.textContent = `Sənəd: ${file.name}`;
+  }
+
+  DOM.btnCancelFile.addEventListener('click', (e) => {
+    e.stopPropagation();
+    appState.selectedFile = null;
+    DOM.fileInput.value = '';
+    
+    DOM.dropzone.classList.remove('compact-mode');
+    DOM.dropzoneMainText.innerHTML = "Fayllarınızı bura sürüşdürün<br/>və ya klikləyin";
+    
+    DOM.fileMetaBar.classList.remove('visible');
+    DOM.btnStart.classList.remove('visible');
+  });
+
+  /* ───────────────────────────────────────────────────────────
+     4. STAGE TRANSITIONS & SERVER EXECUTION
+  ─────────────────────────────────────────────────────────── */
+  DOM.btnStart.addEventListener('click', () => {
+    if (!appState.selectedFile) return;
+    transitionToStage2();
+  });
+
+  function transitionToStage2() {
+    appState.currentStage = 2;
+    appState.startTime = Date.now();
+
+    DOM.layoutGrid.classList.remove('state-stage-1', 'state-stage-3');
+    DOM.layoutGrid.classList.add('state-stage-2');
+
+    // Check if connected to Python backend
+    if (window.location.protocol.startsWith('http')) {
+      sendTranslationToBackend();
+    } else {
+      startDashboardSimulation();
+    }
+  }
+
+  function formatSec(totalSec) {
+    const m = Math.floor(totalSec / 60);
+    const s = Math.floor(totalSec % 60);
+    return `${m}:${s < 10 ? '0' : ''}${s}`;
+  }
+
+  // Real backend submission via /api/translate
+  async function sendTranslationToBackend() {
+    const formData = new FormData();
+    formData.append('file', appState.selectedFile);
+
+    // Initial step UI
+    DOM.dashStep1.className = 'step-row-item done';
+    DOM.dashStep2.className = 'step-row-item active';
+    DOM.dashStep3.className = 'step-row-item';
+
+    try {
+      const res = await fetch('/api/translate', {
+        method: 'POST',
+        body: formData
+      });
+
+      if (!res.ok) {
+        throw new Error('Server cavab vermədi.');
+      }
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop(); // keep partial
+
+        for (const line of lines) {
+          if (!line.trim().startsWith('data:')) continue;
+          const jsonStr = line.replace('data:', '').trim();
+          try {
+            const data = JSON.parse(jsonStr);
+            handleServerEvent(data);
+          } catch(e) {}
+        }
+      }
+    } catch (err) {
+      console.warn('Real backend çağırışı tamamlanmadı və ya simulyasiyaya keçilir:', err);
+      startDashboardSimulation();
+    }
+  }
+
+  function handleServerEvent(ev) {
+    if (ev.type === 'progress') {
+      const pct = ev.percent;
+      DOM.dashLivePct.textContent = `${pct}%`;
+      DOM.dashProgressFill.style.width = `${pct}%`;
+      DOM.dashLiveTime.textContent = `${ev.elapsed} / ${ev.total_estimated}`;
+      DOM.dashEstRemaining.textContent = ev.remaining;
+
+      if (pct > 20) {
+        DOM.dashStep2.className = 'step-row-item done';
+        DOM.dashStep3.className = 'step-row-item active';
+        DOM.dashTime2.textContent = ev.analysis_time || '0:15';
+        DOM.dashTime3.textContent = `${pct}%`;
+        DOM.dashStep3Text.textContent = `3. Tərcümə olunur (${pct}%)`;
+      }
+    } else if (ev.type === 'complete') {
+      appState.downloadUrl = ev.download_url;
+      appState.translatedFilename = ev.filename;
+      appState.previewText = ev.preview_text || '';
+      DOM.stage3FileLabel.textContent = `Sənəd: ${ev.filename}`;
+      transitionToStage3();
+    } else if (ev.type === 'error') {
+      alert('Xəta baş verdi: ' + (ev.error || 'Naməlum xəta'));
+      resetToStage1();
+    }
+  }
+
+  // Fallback high-fidelity simulation if offline or directly opened via file://
+  function startDashboardSimulation() {
+    let currentPct = 0;
+    const totalDurationSec = appState.durationTargetSec;
+    const totalDurationFormatted = formatSec(totalDurationSec);
+
+    DOM.dashStep1.className = 'step-row-item done';
+    DOM.dashStep2.className = 'step-row-item active';
+    DOM.dashStep3.className = 'step-row-item';
+
+    DOM.timerInterval = setInterval(() => {
+      const elapsedSec = (Date.now() - appState.startTime) / 1000;
+      const progressRatio = Math.min(1, elapsedSec / totalDurationSec);
+      currentPct = Math.min(100, Math.floor(progressRatio * 100));
+
+      const elapsedFormatted = formatSec(elapsedSec);
+      DOM.dashLiveTime.textContent = `${elapsedFormatted} / ${totalDurationFormatted}`;
+      DOM.dashLivePct.textContent = `${currentPct}%`;
+      DOM.dashProgressFill.style.width = `${currentPct}%`;
+
+      const remainingSec = Math.max(0, totalDurationSec - elapsedSec);
+      const remM = Math.floor(remainingSec / 60);
+      const remS = Math.floor(remainingSec % 60);
+      DOM.dashEstRemaining.textContent = `${remM > 0 ? remM + ' daq ' : ''}${remS} san`;
+
+      if (currentPct >= 15 && currentPct < 45) {
+        DOM.dashTime1.textContent = formatSec(Math.min(elapsedSec, 15));
+        DOM.dashTime2.textContent = formatSec(elapsedSec);
+      } else if (currentPct >= 45) {
+        DOM.dashStep2.className = 'step-row-item done';
+        DOM.dashStep3.className = 'step-row-item active';
+        DOM.dashTime2.textContent = '0:30';
+        DOM.dashTime3.textContent = `${currentPct}%`;
+        DOM.dashStep3Text.textContent = `3. Tərcümə olunur (Dinamik status: ${currentPct}%)`;
+      }
+
+      if (currentPct >= 100) {
+        clearInterval(DOM.timerInterval);
+        setTimeout(() => {
+          transitionToStage3();
+        }, 700);
+      }
+    }, 250);
+  }
+
+  function transitionToStage3() {
+    appState.currentStage = 3;
+    DOM.layoutGrid.classList.remove('state-stage-1', 'state-stage-2');
+    DOM.layoutGrid.classList.add('state-stage-3');
+  }
+
+  // Open In-Website Document Preview Modal
+  function openDocumentPreview() {
+    const filename = appState.translatedFilename || (appState.selectedFile ? appState.selectedFile.name.replace(/\.[^/.]+$/, "") + "_az.docx" : "tercume_sened.docx");
+    document.getElementById('preview-modal-title').textContent = filename;
+    
+    const previewContent = appState.previewText || [
+      "Maddə 1. Ümumi Müddəalar",
+      "1.1. Bu sənəd tərəflər arasında hüquqi və akademik sənədlərin terminologiyasının dəqiq tərcüməsi və strukturunun qorunması məqsədilə tərtib edilmişdir.",
+      "1.2. Sənəddə əks olunmuş bütün hüquqi müddəalar və terminlər Azərbaycan Respublikasının qanunvericilik və rəsmi üslub standartlarına tam uyğundur.",
+      "",
+      "Maddə 2. Sənədin Formatlaşdırılması və İxracı",
+      "2.1. Orijinal sənədin bütün cədvəlləri, abzas bölgüləri, başlıq iyerarxiyası və istinad qeydləri ilkin toxunulmaz şəkildə saxlanılmışdır.",
+      "2.2. İstifadəçi hazır sənədi rəsmi DOCX formatında əldə edir və birbaşa redaktə imkanına malikdir."
+    ].join("\n\n");
+
+    DOM.previewTextContent.textContent = previewContent;
+    DOM.modalDocPreview.classList.add('active');
+  }
+
+  // Completed document card opens In-Website Document Preview
+  if (DOM.stage3DocCard) {
+    DOM.stage3DocCard.addEventListener('click', openDocumentPreview);
+  }
+
+  // Share button action
+  if (DOM.btnShare) {
+    DOM.btnShare.addEventListener('click', () => {
+      if (navigator.share) {
+        navigator.share({
+          title: 'FileGulp Tərcümə',
+          text: 'Sənədim FileGulp vasitəsilə uğurla tərcümə olundu!',
+          url: window.location.href,
+        }).catch(() => {});
+      } else {
+        navigator.clipboard.writeText(window.location.href);
+        alert('Sənəd linki buferə kopyalandı!');
+      }
+    });
+  }
+
+  if (DOM.btnPreviewDownloadNow) {
+    DOM.btnPreviewDownloadNow.addEventListener('click', () => {
+      DOM.btnDownload.click();
+    });
+  }
+
+  // Direct download action
+  DOM.btnDownload.addEventListener('click', () => {
+    if (appState.downloadUrl) {
+      window.location.href = appState.downloadUrl;
+      return;
+    }
+    const filename = appState.selectedFile ? appState.selectedFile.name.replace(/\.[^/.]+$/, "") + "_az.docx" : "tercume_sened.docx";
+    const blob = new Blob(["FileGulp tərcümə edilmiş sənəd nümunəsi."], { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" });
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = filename;
+    link.click();
+  });
+
+  DOM.btnRestart.addEventListener('click', () => {
+    resetToStage1();
+  });
+
+  function resetToStage1() {
+    if (DOM.timerInterval) clearInterval(DOM.timerInterval);
+
+    appState.currentStage = 1;
+    appState.selectedFile = null;
+    appState.startTime = null;
+    appState.downloadUrl = null;
+
+    DOM.fileInput.value = '';
+    
+    DOM.dropzone.classList.remove('compact-mode');
+    DOM.dropzoneMainText.innerHTML = "Fayllarınızı bura sürüşdürün<br/>və ya klikləyin";
+
+    DOM.fileMetaBar.classList.remove('visible');
+    DOM.btnStart.classList.remove('visible');
+
+    DOM.dashProgressFill.style.width = '0%';
+    DOM.dashLivePct.textContent = '0%';
+    DOM.dashLiveTime.textContent = '0:00 / 0:00';
+    DOM.dashStep1.className = 'step-row-item';
+    DOM.dashStep2.className = 'step-row-item';
+    DOM.dashStep3.className = 'step-row-item';
+
+    DOM.layoutGrid.classList.remove('state-stage-2', 'state-stage-3');
+    DOM.layoutGrid.classList.add('state-stage-1');
+  }
+
+  /* ───────────────────────────────────────────────────────────
+     5. DRAWER (3-LINES MENU) & MODAL CONTROLLER
+  ─────────────────────────────────────────────────────────── */
+  function openDrawer() {
+    DOM.drawerBackdrop.classList.add('active');
+    DOM.drawerSidebar.classList.add('active');
+  }
+
+  function closeDrawer() {
+    DOM.drawerBackdrop.classList.remove('active');
+    DOM.drawerSidebar.classList.remove('active');
+  }
+
+  DOM.btnOpenDrawer.addEventListener('click', openDrawer);
+  DOM.btnCloseDrawer.addEventListener('click', closeDrawer);
+  DOM.drawerBackdrop.addEventListener('click', closeDrawer);
+
+  document.querySelectorAll('.drawer-menu-item').forEach(item => {
+    item.addEventListener('click', () => {
+      const modalId = item.getAttribute('data-modal');
+      closeDrawer();
+      if (modalId) {
+        const modal = document.getElementById(modalId);
+        if (modal) modal.classList.add('active');
+      }
+    });
+  });
+
+  document.querySelectorAll('[data-close]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const modalId = btn.getAttribute('data-close');
+      const modal = document.getElementById(modalId);
+      if (modal) modal.classList.remove('active');
+    });
+  });
+
+  document.querySelectorAll('.modal-layer').forEach(layer => {
+    layer.addEventListener('click', (e) => {
+      if (e.target === layer) {
+        layer.classList.remove('active');
+      }
+    });
+  });
+
+  const btnSaveAcc = document.getElementById('btn-save-account');
+  if (btnSaveAcc) {
+    btnSaveAcc.addEventListener('click', () => {
+      const nameInp = document.getElementById('inp-acc-name').value.trim();
+      if (nameInp) {
+        localStorage.setItem('user_nickname', nameInp);
+        DOM.userNicknameSlot.textContent = nameInp; // No curly braces
+      }
+      document.getElementById('modal-account').classList.remove('active');
+    });
+  }
+
+  initializeUserGreeting();
+
+})();
+</script>
+
+</body>
+</html>

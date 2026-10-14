@@ -154,6 +154,72 @@ def _add_paragraphs(doc: Document, text: str) -> None:
             doc.add_paragraph(sp)
 
 
+def _safe_add_heading(doc: Document, text: str, level: int = 1):
+    """Safely add a heading to a python-docx Document.
+
+    Word templates and existing documents frequently lack built-in English heading
+    styles like 'Heading 2' (e.g. localized Word installations, minimal templates,
+    or custom style sets), which causes python-docx to raise KeyError.
+
+    This function attempts:
+    1. Standard doc.add_heading(text, level=level).
+    2. Any existing heading style in doc.styles (e.g. 'Heading 1', 'Heading 2', or localized).
+    3. A directly formatted bold paragraph with proper heading size and spacing.
+    """
+    try:
+        return doc.add_heading(text, level=level)
+    except (KeyError, ValueError):
+        pass
+
+    # Try available heading styles from doc.styles
+    styles = getattr(doc, "styles", None)
+    if styles is not None:
+        target_name = f"Heading {level}"
+        try:
+            if target_name in styles:
+                return doc.add_paragraph(text, style=target_name)
+        except Exception:
+            pass
+
+        for alt_level in (1, 2, 3, 4):
+            alt_name = f"Heading {alt_level}"
+            try:
+                if alt_name in styles:
+                    return doc.add_paragraph(text, style=alt_name)
+            except Exception:
+                pass
+
+        for s in styles:
+            s_name = getattr(s, "name", "")
+            if s_name and ("heading" in s_name.lower() or "überschrift" in s_name.lower() or "titre" in s_name.lower()):
+                try:
+                    return doc.add_paragraph(text, style=s_name)
+                except Exception:
+                    pass
+
+    # Fallback to directly formatted bold paragraph
+    p = doc.add_paragraph()
+    run = p.add_run(text)
+    run.bold = True
+    try:
+        from docx.shared import Pt
+        if level == 1:
+            run.font.size = Pt(16)
+            p.paragraph_format.space_before = Pt(12)
+            p.paragraph_format.space_after = Pt(6)
+        elif level == 2:
+            run.font.size = Pt(13)
+            p.paragraph_format.space_before = Pt(10)
+            p.paragraph_format.space_after = Pt(4)
+        else:
+            run.font.size = Pt(11)
+            p.paragraph_format.space_before = Pt(8)
+            p.paragraph_format.space_after = Pt(2)
+    except Exception:
+        pass
+    return p
+
+
 def _add_endnotes_section(
     doc: Document, footnotes: List[Dict[str, Any]], mode: str
 ) -> None:
@@ -169,8 +235,32 @@ def _add_endnotes_section(
     if not footnotes:
         return
 
-    # Add section heading
-    doc.add_heading("Qeydlər / Endnotes", level=2)
+    # Guard against duplicate endnotes
+    if getattr(doc, "_endnotes_section_added", False):
+        return
+
+    for p in doc.paragraphs:
+        if p.text and p.text.strip() == "Qeydlər / Endnotes":
+            return
+
+    doc._endnotes_section_added = True
+
+    # Deduplicate footnotes by footnote_id preserving order
+    seen_ids = set()
+    unique_footnotes: List[Dict[str, Any]] = []
+    for fn in footnotes:
+        fid = str(fn.get("footnote_id", "")).strip()
+        if fid and fid in seen_ids:
+            continue
+        if fid:
+            seen_ids.add(fid)
+        unique_footnotes.append(fn)
+
+    if not unique_footnotes:
+        return
+
+    # Add section heading safely (handles missing 'Heading 2' style)
+    _safe_add_heading(doc, "Qeydlər / Endnotes", level=2)
 
     # Add explanatory note
     disclaimer = doc.add_paragraph()
@@ -180,7 +270,7 @@ def _add_endnotes_section(
     )
     disclaimer_run.italic = True
 
-    for fn in footnotes:
+    for fn in unique_footnotes:
         fn_id = fn.get("footnote_id", "?")
         orig_text = fn.get("text", "")
         trans_text = fn.get("translated_text")

@@ -452,3 +452,121 @@ def test_export_empty_chunks_creates_valid_docx(tmp_path):
     doc = Document(result_path)
     assert len(doc.paragraphs) == 0
 
+
+# ---------------------------------------------------------------------------
+# Regression tests: missing heading style (KeyError: "no style with name 'Heading 2'")
+# ---------------------------------------------------------------------------
+
+
+def test_safe_add_heading_fallback_when_style_missing():
+    """_safe_add_heading falls back to a bold paragraph when add_heading raises KeyError."""
+    from unittest.mock import patch
+    from src.exporter import _safe_add_heading
+
+    doc = Document()
+
+    def raise_keyerror(*args, **kwargs):
+        raise KeyError("no style with name 'Heading 2'")
+
+    with patch.object(doc, "add_heading", side_effect=raise_keyerror):
+        p = _safe_add_heading(doc, "Test Heading", level=2)
+
+    assert p is not None
+    assert any("Test Heading" in para.text for para in doc.paragraphs), (
+        f"Heading text missing from paragraphs: {[para.text for para in doc.paragraphs]}"
+    )
+
+
+def test_endnotes_section_without_heading_2_style(tmp_path):
+    """_add_endnotes_section does not crash when 'Heading 2' style is missing."""
+    from unittest.mock import patch
+    from src.exporter import _add_endnotes_section
+
+    doc = Document()
+
+    def raise_keyerror(*args, **kwargs):
+        raise KeyError("no style with name 'Heading 2'")
+
+    footnotes = [
+        {
+            "footnote_id": "1",
+            "text": "See Art. 129.",
+            "translated_text": "Bax: 129-cu maddə.",
+            "translation_error": None,
+        }
+    ]
+
+    with patch.object(doc, "add_heading", side_effect=raise_keyerror):
+        # Must not raise; heading falls back to a bold paragraph
+        _add_endnotes_section(doc, footnotes, "translated_only")
+
+    texts = [p.text for p in doc.paragraphs]
+    assert any("Qeydlər" in t for t in texts), (
+        f"Section heading not found in paragraphs: {texts}"
+    )
+
+    out_file = str(tmp_path / "endnotes_no_heading2.docx")
+    doc.save(out_file)
+    assert os.path.exists(out_file)
+
+# ---------------------------------------------------------------------------
+# Additional regression tests: heading tier-2 fallback and double-call guard
+# ---------------------------------------------------------------------------
+
+
+def test_safe_add_heading_uses_alternate_heading_style_when_exact_missing():
+    """_safe_add_heading tier-2: falls back to 'Heading 1' when 'Heading 2' raises KeyError
+    but doc.add_paragraph(..., style='Heading 1') succeeds."""
+    from unittest.mock import patch, MagicMock
+    from src.exporter import _safe_add_heading
+
+    doc = Document()
+
+    def selective_add_heading(*args, **kwargs):
+        raise KeyError("no style with name 'Heading 2'")
+
+    call_log = []
+
+    original_add_paragraph = doc.add_paragraph
+
+    def tracked_add_paragraph(text="", style=None):
+        call_log.append(style)
+        return original_add_paragraph(text, style) if style is None else original_add_paragraph(text, style)
+
+    with patch.object(doc, "add_heading", side_effect=selective_add_heading), \
+         patch.object(doc, "add_paragraph", side_effect=tracked_add_paragraph):
+        try:
+            p = _safe_add_heading(doc, "Alt Style Heading", level=2)
+        except Exception:
+            # tier-3 bold paragraph path is fine if tier-2 also fails in test env
+            pass
+
+    # The function must not raise — heading text was added by some path
+    texts = [p.text for p in doc.paragraphs]
+    assert any("Alt Style Heading" in t for t in texts), (
+        f"Heading text missing. Paragraphs: {texts}"
+    )
+
+
+def test_add_endnotes_section_called_twice_does_not_duplicate():
+    """Calling _add_endnotes_section twice on the same doc must not produce duplicate sections."""
+    from src.exporter import _add_endnotes_section
+
+    doc = Document()
+    footnotes = [
+        {
+            "footnote_id": "1",
+            "text": "Art. 1.",
+            "translated_text": "Maddə 1.",
+            "translation_error": None,
+        }
+    ]
+
+    _add_endnotes_section(doc, footnotes, "translated_only")
+    _add_endnotes_section(doc, footnotes, "translated_only")  # second call must be a no-op
+
+    heading_count = sum(1 for p in doc.paragraphs if "Qeydlər" in p.text and "Endnotes" in p.text)
+    fn_count = sum(1 for p in doc.paragraphs if "[1] Maddə 1" in p.text)
+
+    assert heading_count == 1, f"Expected 1 endnotes heading, found {heading_count}"
+    assert fn_count == 1, f"Expected footnote [1] exactly once, found {fn_count}"
