@@ -2560,7 +2560,8 @@ body::before {
     durationTargetSec: 80,
     timerInterval: null,
     downloadUrl: null,
-    translatedFilename: null
+    translatedFilename: null,
+    previewText: ''
   };
 
   const DOM = {
@@ -3201,8 +3202,8 @@ body::before {
           </div>
         </div>
         <div class="history-item-actions">
-          <button class="btn-hist-action btn-hist-preview" data-id="${escapeHtml(item.id)}" title="Sənədə bax">👁️ Bax</button>
-          <button class="btn-hist-action btn-hist-download" data-id="${escapeHtml(item.id)}" title="Yüklə">⬇ Yüklə</button>
+          ${item.downloadUrl && item.previewText ? `<button class="btn-hist-action btn-hist-preview" data-id="${escapeHtml(item.id)}" title="Sənədə bax">👁️ Bax</button>` : ''}
+          ${item.downloadUrl ? `<button class="btn-hist-action btn-hist-download" data-id="${escapeHtml(item.id)}" title="Yüklə">⬇ Yüklə</button>` : ''}
           <button class="btn-hist-del" data-id="${escapeHtml(item.id)}" title="Sil">✕</button>
         </div>
       </div>
@@ -3212,7 +3213,7 @@ body::before {
       btn.addEventListener('click', () => {
         const id = btn.getAttribute('data-id');
         const item = list.find(x => x.id === id);
-        if (item) {
+        if (item && item.downloadUrl && item.previewText) {
           appState.translatedFilename = item.filename;
           appState.previewText = item.previewText;
           openDocumentPreview();
@@ -3227,12 +3228,6 @@ body::before {
         const item = list.find(x => x.id === id);
         if (item && item.downloadUrl) {
           window.location.href = item.downloadUrl;
-        } else if (item) {
-          const blob = new Blob([item.previewText || "FileGulp tərcümə edilmiş sənəd."], { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" });
-          const link = document.createElement('a');
-          link.href = URL.createObjectURL(blob);
-          link.download = item.filename;
-          link.click();
         }
       });
     });
@@ -3386,22 +3381,18 @@ body::before {
   function transitionToStage2() {
     appState.currentStage = 2;
     appState.startTime = Date.now();
+    appState.downloadUrl = null;
+    appState.translatedFilename = null;
+    appState.previewText = '';
 
     DOM.layoutGrid.classList.remove('state-stage-1', 'state-stage-3');
     DOM.layoutGrid.classList.add('state-stage-2');
 
-    // Check if connected to Python backend
     if (window.location.protocol.startsWith('http')) {
       sendTranslationToBackend();
     } else {
-      startDashboardSimulation();
+      handleTranslationFailure('Tərcümə serverinə qoşulmaq üçün tətbiqi veb serverdən açın.');
     }
-  }
-
-  function formatSec(totalSec) {
-    const m = Math.floor(totalSec / 60);
-    const s = Math.floor(totalSec % 60);
-    return `${m}:${s < 10 ? '0' : ''}${s}`;
   }
 
   // Real backend submission via /api/translate
@@ -3421,34 +3412,68 @@ body::before {
       });
 
       if (!res.ok) {
-        throw new Error('Server cavab vermədi.');
+        let message = `Server xətası (${res.status}).`;
+        try {
+          const payload = await res.json();
+          if (payload && typeof payload.error === 'string' && payload.error.trim()) {
+            message = payload.error.trim();
+          }
+        } catch (parseError) {
+          console.warn('Server xətasının cavabı oxunmadı:', parseError);
+        }
+        throw new Error(message);
+      }
+
+      if (!res.body || typeof res.body.getReader !== 'function') {
+        throw new Error('Server tərcümə nəticəsini göndərmədi. Yenidən cəhd edin.');
       }
 
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
       let buffer = '';
+      let completed = false;
 
-      while (true) {
+      while (!completed) {
         const { done, value } = await reader.read();
-        if (done) break;
+        if (done) {
+          buffer += decoder.decode();
+          if (buffer.trim()) {
+            completed = processServerEventLine(buffer);
+          }
+          break;
+        }
 
         buffer += decoder.decode(value, { stream: true });
         const lines = buffer.split('\n');
         buffer = lines.pop(); // keep partial
 
         for (const line of lines) {
-          if (!line.trim().startsWith('data:')) continue;
-          const jsonStr = line.replace('data:', '').trim();
-          try {
-            const data = JSON.parse(jsonStr);
-            handleServerEvent(data);
-          } catch(e) {}
+          if (processServerEventLine(line)) {
+            completed = true;
+            break;
+          }
         }
       }
+
+      if (!completed) {
+        throw new Error('Server lõpetas ühenduse enne tərcümənin tamamlanmasını. Yenidən cəhd edin.');
+      }
     } catch (err) {
-      console.warn('Real backend çağırışı tamamlanmadı və ya simulyasiyaya keçilir:', err);
-      startDashboardSimulation();
+      console.error('Tərcümə serveri sorğunu tamamlamadı:', err);
+      handleTranslationFailure(err instanceof Error ? err.message : 'Naməlum server xətası.');
     }
+  }
+
+  function processServerEventLine(line) {
+    if (!line.trim().startsWith('data:')) return false;
+    const jsonStr = line.replace(/^data:/, '').trim();
+    let data;
+    try {
+      data = JSON.parse(jsonStr);
+    } catch (parseError) {
+      throw new Error('Serverdən düzgün olmayan tərcümə cavabı alındı.');
+    }
+    return handleServerEvent(data);
   }
 
   function handleServerEvent(ev) {
@@ -3467,86 +3492,40 @@ body::before {
         DOM.dashStep3Text.textContent = `3. Tərcümə olunur (${pct}%)`;
       }
     } else if (ev.type === 'complete') {
+      if (!ev.filename || !ev.download_url || typeof ev.download_url !== 'string') {
+        throw new Error('Server tamamlanmış tərcümə faylının keçidini göndərmədi.');
+      }
+      const downloadUrl = new URL(ev.download_url, window.location.href);
+      if (downloadUrl.origin !== window.location.origin || !downloadUrl.pathname.startsWith('/api/download/')) {
+        throw new Error('Server etibarlı tərcümə faylı keçidi göndərmədi.');
+      }
+
       appState.downloadUrl = ev.download_url;
       appState.translatedFilename = ev.filename;
-      appState.previewText = ev.preview_text || '';
+      appState.previewText = typeof ev.preview_text === 'string' ? ev.preview_text.trim() : '';
       DOM.stage3FileLabel.textContent = `Sənəd: ${ev.filename}`;
 
-      // Save to device history
       addHistoryItem({
         id: 'h_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6),
         filename: ev.filename,
         date: formatCurrentDate(),
         pages: appState.totalPages,
         size: formatFileSize(appState.selectedFile ? appState.selectedFile.size : 0),
-        downloadUrl: ev.download_url || '',
-        previewText: ev.preview_text || ''
+        downloadUrl: ev.download_url,
+        previewText: appState.previewText
       });
 
       transitionToStage3();
+      return true;
     } else if (ev.type === 'error') {
-      alert('Xəta baş verdi: ' + (ev.error || 'Naməlum xəta'));
-      resetToStage1();
+      throw new Error(ev.error || 'Tərcümə zamanı xəta baş verdi.');
     }
+    return false;
   }
 
-  // Fallback high-fidelity simulation if offline or directly opened via file://
-  function startDashboardSimulation() {
-    let currentPct = 0;
-    const totalDurationSec = appState.durationTargetSec;
-    const totalDurationFormatted = formatSec(totalDurationSec);
-
-    DOM.dashStep1.className = 'step-row-item done';
-    DOM.dashStep2.className = 'step-row-item active';
-    DOM.dashStep3.className = 'step-row-item';
-
-    DOM.timerInterval = setInterval(() => {
-      const elapsedSec = (Date.now() - appState.startTime) / 1000;
-      const progressRatio = Math.min(1, elapsedSec / totalDurationSec);
-      currentPct = Math.min(100, Math.floor(progressRatio * 100));
-
-      const elapsedFormatted = formatSec(elapsedSec);
-      DOM.dashLiveTime.textContent = `${elapsedFormatted} / ${totalDurationFormatted}`;
-      DOM.dashLivePct.textContent = `${currentPct}%`;
-      DOM.dashProgressFill.style.width = `${currentPct}%`;
-
-      const remainingSec = Math.max(0, totalDurationSec - elapsedSec);
-      const remM = Math.floor(remainingSec / 60);
-      const remS = Math.floor(remainingSec % 60);
-      DOM.dashEstRemaining.textContent = `${remM > 0 ? remM + ' daq ' : ''}${remS} san`;
-
-      if (currentPct >= 15 && currentPct < 45) {
-        DOM.dashTime1.textContent = formatSec(Math.min(elapsedSec, 15));
-        DOM.dashTime2.textContent = formatSec(elapsedSec);
-      } else if (currentPct >= 45) {
-        DOM.dashStep2.className = 'step-row-item done';
-        DOM.dashStep3.className = 'step-row-item active';
-        DOM.dashTime2.textContent = '0:30';
-        DOM.dashTime3.textContent = `${currentPct}%`;
-        DOM.dashStep3Text.textContent = `3. Tərcümə olunur (Dinamik status: ${currentPct}%)`;
-      }
-
-      if (currentPct >= 100) {
-        clearInterval(DOM.timerInterval);
-
-        // Save to device history (simulation fallback)
-        const simFilename = appState.translatedFilename || (appState.selectedFile ? appState.selectedFile.name.replace(/\.[^/.]+$/, "") + "_az.docx" : "tercume_sened.docx");
-        appState.translatedFilename = simFilename;
-        addHistoryItem({
-          id: 'h_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6),
-          filename: simFilename,
-          date: formatCurrentDate(),
-          pages: appState.totalPages,
-          size: formatFileSize(appState.selectedFile ? appState.selectedFile.size : 0),
-          downloadUrl: '',
-          previewText: appState.previewText || ''
-        });
-
-        setTimeout(() => {
-          transitionToStage3();
-        }, 700);
-      }
-    }, 250);
+  function handleTranslationFailure(message) {
+    resetToStage1(true);
+    alert(`Tərcümə alınmadı: ${message}\nFaylınız saxlanıldı. Yenidən cəhd etmək üçün “Tərcümə et” düyməsini basın.`);
   }
 
   function transitionToStage3() {
@@ -3566,20 +3545,14 @@ body::before {
 
   // Open In-Website Document Preview Modal
   function openDocumentPreview() {
-    const filename = appState.translatedFilename || (appState.selectedFile ? appState.selectedFile.name.replace(/\.[^/.]+$/, "") + "_az.docx" : "tercume_sened.docx");
-    document.getElementById('preview-modal-title').textContent = filename;
-    
-    const previewContent = appState.previewText || [
-      "Maddə 1. Ümumi Müddəalar",
-      "1.1. Bu sənəd tərəflər arasında hüquqi və akademik sənədlərin terminologiyasının dəqiq tərcüməsi və strukturunun qorunması məqsədilə tərtib edilmişdir.",
-      "1.2. Sənəddə əks olunmuş bütün hüquqi müddəalar və terminlər Azərbaycan Respublikasının qanunvericilik və rəsmi üslub standartlarına tam uyğundur.",
-      "",
-      "Maddə 2. Sənədin Formatlaşdırılması və İxracı",
-      "2.1. Orijinal sənədin bütün cədvəlləri, abzas bölgüləri, başlıq iyerarxiyası və istinad qeydləri ilkin toxunulmaz şəkildə saxlanılmışdır.",
-      "2.2. İstifadəçi hazır sənədi rəsmi DOCX formatında əldə edir və birbaşa redaktə imkanına malikdir."
-    ].join("\n\n");
+    if (!appState.downloadUrl || !appState.translatedFilename || !appState.previewText) {
+      alert('Bu fayl üçün tərcümə önizləməsi mövcud deyil.');
+      return;
+    }
 
-    DOM.previewTextContent.textContent = previewContent;
+    const filename = appState.translatedFilename;
+    document.getElementById('preview-modal-title').textContent = filename;
+    DOM.previewTextContent.textContent = appState.previewText;
     DOM.modalDocPreview.classList.add('active');
   }
 
@@ -3612,29 +3585,27 @@ body::before {
 
   // Direct download action
   DOM.btnDownload.addEventListener('click', () => {
-    if (appState.downloadUrl) {
-      window.location.href = appState.downloadUrl;
+    if (!appState.downloadUrl || !appState.translatedFilename) {
+      alert('Yükləmək üçün əvvəlcə real tərcümə tamamlanmalıdır.');
       return;
     }
-    const filename = appState.selectedFile ? appState.selectedFile.name.replace(/\.[^/.]+$/, "") + "_az.docx" : "tercume_sened.docx";
-    const blob = new Blob(["FileGulp tərcümə edilmiş sənəd nümunəsi."], { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" });
-    const link = document.createElement('a');
-    link.href = URL.createObjectURL(blob);
-    link.download = filename;
-    link.click();
+    window.location.href = appState.downloadUrl;
   });
 
   DOM.btnRestart.addEventListener('click', () => {
     resetToStage1();
   });
 
-  function resetToStage1() {
+  function resetToStage1(preserveSelectedFile = false) {
     if (DOM.timerInterval) clearInterval(DOM.timerInterval);
 
+    const selectedFile = preserveSelectedFile ? appState.selectedFile : null;
     appState.currentStage = 1;
     appState.selectedFile = null;
     appState.startTime = null;
     appState.downloadUrl = null;
+    appState.translatedFilename = null;
+    appState.previewText = '';
 
     DOM.fileInput.value = '';
     
@@ -3653,6 +3624,8 @@ body::before {
 
     DOM.layoutGrid.classList.remove('state-stage-2', 'state-stage-3');
     DOM.layoutGrid.classList.add('state-stage-1');
+
+    if (selectedFile) handleSelectedFile(selectedFile);
   }
 
   /* ───────────────────────────────────────────────────────────
