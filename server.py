@@ -92,9 +92,29 @@ async def handle_translate(request: Request):
 
         # Run pipeline in a separate thread to prevent blocking the event loop
         def run_sync_pipeline():
+            resolved_key = (
+                os.environ.get("GEMINI_API_KEY", "").strip().strip("'\"")
+                or os.environ.get("GOOGLE_API_KEY", "").strip().strip("'\"")
+                or os.environ.get("GEMINI_KEY", "").strip().strip("'\"")
+                or os.environ.get("API_KEY", "").strip().strip("'\"")
+            )
+            if not resolved_key:
+                for k, v in os.environ.items():
+                    k_clean = k.strip().upper()
+                    if k_clean in ("GEMINI_API_KEY", "GOOGLE_API_KEY", "GEMINI_KEY", "API_KEY"):
+                        if v and v.strip():
+                            resolved_key = v.strip().strip("'\"")
+                            break
+                    if k_clean.startswith("GEMINI_API_KEY="):
+                        parts = k.strip().split("=", 1)
+                        if len(parts) == 2 and parts[1].strip():
+                            resolved_key = parts[1].strip().strip("'\"")
+                            break
+
             return process_document_pipeline(
                 file_bytes=file_bytes,
                 filename=filename,
+                api_key=resolved_key or None,
                 progress_callback=progress_callback,
             )
 

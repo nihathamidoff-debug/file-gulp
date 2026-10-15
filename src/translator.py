@@ -524,7 +524,7 @@ def _get_client():
             "google-genai is not installed. Run: pip install google-genai"
         ) from exc
 
-    api_key = os.environ.get("GEMINI_API_KEY", "").strip()
+    api_key = os.environ.get("GEMINI_API_KEY", "").strip().strip("'\"")
     if not api_key:
         raise EnvironmentError(
             "GEMINI_API_KEY is not set. Add it to your .env file:\n"
@@ -1106,7 +1106,7 @@ def translate_chunks(
 
     # --- override API key if provided ---
     if api_key:
-        os.environ["GEMINI_API_KEY"] = api_key
+        os.environ["GEMINI_API_KEY"] = api_key.strip().strip("'\"")
 
     # --- build client ---
     try:
