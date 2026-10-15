@@ -377,3 +377,4 @@ async def handle_user_history_clear(request: Request):
 
     clear_user_history(user["id"])
     return JSONResponse({"success": True})
+

@@ -127,3 +127,4 @@ def test_user_history(temp_db):
 
     clear_user_history(user["id"], db_path=temp_db)
     assert len(get_user_history(user["id"], db_path=temp_db)) == 0
+
