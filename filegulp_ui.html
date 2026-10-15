@@ -2452,7 +2452,7 @@ body::before {
     <!-- Auth Forms (when guest / logging in) -->
     <div id="auth-view-form">
       <h3 class="modal-header-title" id="auth-modal-main-title">Hesaba Giriş / Qeydiyyat</h3>
-      <p class="modal-desc" style="margin-bottom: 16px;">Signup to our web data to save your files to history</p>
+      <p class="modal-desc" style="margin-bottom: 16px;">Sign up to our web data to save your files to history</p>
 
       <!-- Alert Notification inside Modal -->
       <div id="auth-form-alert" class="auth-alert-box error" style="display: none;"></div>
@@ -2661,6 +2661,25 @@ body::before {
       DOM.authFormAlert.textContent = '';
       DOM.authFormAlert.style.display = 'none';
     }
+  }
+
+  function setAuthMode(mode) {
+    authMode = mode;
+    const isLogin = mode === 'login';
+
+    DOM.tabLoginBtn.classList.toggle('active', isLogin);
+    DOM.tabSignupBtn.classList.toggle('active', !isLogin);
+    DOM.btnSaveAccount.textContent = isLogin ? 'Daxil Ol' : 'Hesab Yarat';
+    if (DOM.inpAccName) DOM.inpAccName.style.display = isLogin ? 'none' : 'block';
+    if (DOM.inpAccPass) {
+      DOM.inpAccPass.placeholder = isLogin ? 'Şifrə' : 'Yeni Şifrə Təyin Edin (min. 6 simvol)';
+    }
+    clearAuthAlert();
+  }
+
+  function openAccountModal() {
+    setAuthMode('signup');
+    DOM.modalAccount.classList.add('active');
   }
 
   function showProfileAlert(msg, isSuccess = false) {
@@ -2921,30 +2940,17 @@ body::before {
   function initAuthEvents() {
     if (DOM.btnHeaderAuth) {
       DOM.btnHeaderAuth.addEventListener('click', () => {
-        DOM.modalAccount.classList.add('active');
-        clearAuthAlert();
+        openAccountModal();
       });
     }
 
     if (DOM.tabLoginBtn && DOM.tabSignupBtn) {
       DOM.tabLoginBtn.addEventListener('click', () => {
-        authMode = 'login';
-        DOM.tabLoginBtn.classList.add('active');
-        DOM.tabSignupBtn.classList.remove('active');
-        DOM.btnSaveAccount.textContent = 'Daxil Ol';
-        if (DOM.inpAccName) DOM.inpAccName.style.display = 'none';
-        if (DOM.inpAccPass) DOM.inpAccPass.placeholder = 'Şifrə';
-        clearAuthAlert();
+        setAuthMode('login');
       });
 
       DOM.tabSignupBtn.addEventListener('click', () => {
-        authMode = 'signup';
-        DOM.tabSignupBtn.classList.add('active');
-        DOM.tabLoginBtn.classList.remove('active');
-        DOM.btnSaveAccount.textContent = 'Hesab Yarat';
-        if (DOM.inpAccName) DOM.inpAccName.style.display = 'block';
-        if (DOM.inpAccPass) DOM.inpAccPass.placeholder = 'Yeni Şifrə Təyin Edin (min. 6 simvol)';
-        clearAuthAlert();
+        setAuthMode('signup');
       });
     }
 
@@ -3672,7 +3678,11 @@ body::before {
       closeDrawer();
       if (modalId) {
         const modal = document.getElementById(modalId);
-        if (modal) modal.classList.add('active');
+        if (modalId === 'modal-account') {
+          openAccountModal();
+        } else if (modal) {
+          modal.classList.add('active');
+        }
       }
     });
   });
