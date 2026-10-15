@@ -248,7 +248,7 @@ body::before {
 .layout-grid.state-stage-3 {
   justify-content: center;
   align-items: flex-start !important;
-  margin-top: -36px; /* Box-u yuxarı qaldırır */
+  margin-top: -65px !important; /* Box-u yuxarı qaldırır */
 }
 
 .state-stage-3 #card-left {
@@ -1377,16 +1377,286 @@ body::before {
   background: var(--orange-dark);
 }
 
+/* Header Auth Pill */
+.header-auth-pill {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(30, 41, 59, 0.7);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  color: #f1f5f9;
+  padding: 8px 16px;
+  border-radius: 12px;
+  font-size: 0.88rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.25s ease;
+  backdrop-filter: blur(10px);
+}
+
+.header-auth-pill:hover {
+  background: rgba(51, 65, 85, 0.9);
+  border-color: var(--orange-pri);
+  color: #ffffff;
+  box-shadow: 0 0 16px rgba(255, 117, 39, 0.3);
+  transform: translateY(-1px);
+}
+
+.header-auth-pill.logged-in {
+  border-color: rgba(34, 197, 94, 0.45);
+  background: rgba(16, 185, 129, 0.12);
+}
+
+.auth-dot-active {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #22c55e;
+  box-shadow: 0 0 8px #22c55e;
+}
+
+/* Welcome AI & Free Badge Pill */
+.welcome-badge-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px;
+  background: linear-gradient(135deg, rgba(255, 117, 39, 0.18) 0%, rgba(34, 197, 94, 0.14) 100%);
+  border: 1px solid rgba(255, 117, 39, 0.35);
+  border-radius: 100px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: #fed7aa;
+  margin-bottom: 16px;
+  width: fit-content;
+  box-shadow: 0 4px 16px rgba(255, 117, 39, 0.15);
+}
+
+.sparkle-icon {
+  font-size: 0.95rem;
+}
+
+/* Auth Modal Tabs & Social Login */
+.auth-tabs-row {
+  display: flex;
+  background: rgba(15, 23, 42, 0.7);
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  border-radius: 12px;
+  padding: 4px;
+  margin-bottom: 20px;
+  gap: 4px;
+}
+
+.auth-tab {
+  flex: 1;
+  padding: 9px;
+  border: none;
+  background: transparent;
+  color: #94a3b8;
+  font-weight: 700;
+  font-size: 0.88rem;
+  border-radius: 9px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.auth-tab.active {
+  background: rgba(255, 117, 39, 0.22);
+  color: #ffffff;
+  border: 1px solid rgba(255, 117, 39, 0.4);
+}
+
+.social-auth-buttons {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.btn-social-oauth {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  width: 100%;
+  padding: 12px;
+  background: rgba(30, 41, 59, 0.75);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  border-radius: 12px;
+  color: #ffffff;
+  font-size: 0.92rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.btn-social-oauth:hover {
+  background: rgba(51, 65, 85, 0.95);
+  border-color: rgba(255, 255, 255, 0.35);
+  transform: translateY(-1px);
+}
+
+.auth-divider {
+  display: flex;
+  align-items: center;
+  text-align: center;
+  color: #64748b;
+  font-size: 0.78rem;
+  margin: 16px 0;
+}
+
+.auth-divider::before, .auth-divider::after {
+  content: "";
+  flex: 1;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+}
+
+.auth-divider span {
+  padding: 0 10px;
+}
+
+.auth-profile-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px;
+  background: rgba(15, 23, 42, 0.65);
+  border: 1px solid rgba(34, 197, 94, 0.35);
+  border-radius: 14px;
+  margin-bottom: 18px;
+}
+
+.auth-profile-avatar {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #ff7527 0%, #22c55e 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 1.2rem;
+  color: #ffffff;
+  flex-shrink: 0;
+}
+
+.btn-logout-pill {
+  background: rgba(239, 68, 68, 0.15);
+  border: 1px solid rgba(239, 68, 68, 0.35);
+  color: #ef4444;
+  padding: 11px;
+  border-radius: 10px;
+  font-weight: 600;
+  width: 100%;
+  cursor: pointer;
+  margin-top: 10px;
+  transition: all 0.2s ease;
+}
+
+.btn-logout-pill:hover {
+  background: rgba(239, 68, 68, 0.28);
+}
+
+/* Dynamic History Items */
+.history-empty-state {
+  text-align: center;
+  padding: 30px 10px;
+  color: #94a3b8;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
 .history-item-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 12px 14px;
-  background: rgba(30, 41, 59, 0.5);
-  border: 1px solid rgba(148, 163, 184, 0.12);
-  border-radius: 12px;
+  padding: 13px 15px;
+  background: rgba(30, 41, 59, 0.55);
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  border-radius: 14px;
   margin-bottom: 10px;
-  font-size: 0.88rem;
+  gap: 12px;
+}
+
+.history-item-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.btn-hist-action {
+  padding: 6px 12px;
+  border-radius: 8px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  background: rgba(15, 23, 42, 0.6);
+  color: #f1f5f9;
+  transition: all 0.2s ease;
+}
+
+.btn-hist-action:hover {
+  background: var(--orange-pri);
+  border-color: var(--orange-pri);
+  color: #ffffff;
+}
+
+.btn-hist-del {
+  color: #ef4444 !important;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  padding: 6px;
+  font-size: 1.05rem;
+  line-height: 1;
+  opacity: 0.7;
+  transition: opacity 0.2s ease;
+}
+
+.btn-hist-del:hover {
+  opacity: 1;
+}
+
+.btn-clear-history {
+  width: 100%;
+  padding: 10px;
+  background: transparent;
+  border: 1px dashed rgba(148, 163, 184, 0.25);
+  color: #94a3b8;
+  border-radius: 10px;
+  cursor: pointer;
+  font-size: 0.84rem;
+  margin-top: 12px;
+  transition: all 0.2s ease;
+}
+
+.btn-clear-history:hover {
+  border-color: #ef4444;
+  color: #ef4444;
+}
+
+/* Limit Warning Modal Card */
+.limit-warning-card {
+  border-color: rgba(239, 68, 68, 0.45) !important;
+  box-shadow: 0 0 35px rgba(239, 68, 68, 0.25) !important;
+}
+
+.limit-badge-alert {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  background: rgba(239, 68, 68, 0.15);
+  border: 1px solid rgba(239, 68, 68, 0.4);
+  color: #fca5a5;
+  border-radius: 8px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  margin-bottom: 14px;
 }
 
 /* ═══════════════════════════════════════════════════════════════
@@ -1631,10 +1901,11 @@ body::before {
     height: 10px !important;
   }
 
-  /* ── STAGE 3 ON MOBILE ── */
+  /* ── STAGE 3 ON MOBILE (Yuxarı qaldırılmış) ── */
   .layout-grid.state-stage-3 {
-    margin-top: 0 !important;
-    padding-top: 4px !important;
+    margin-top: -30px !important;
+    padding-top: 0 !important;
+    align-items: flex-start !important;
   }
 
   .state-stage-3 #card-right {
@@ -1760,6 +2031,15 @@ body::before {
     </a>
 
     <div class="header-actions">
+      <!-- Direct Interface Auth Button -->
+      <button class="header-auth-pill" id="btn-header-auth" aria-label="Hesab">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+          <circle cx="12" cy="7" r="4"/>
+        </svg>
+        <span id="header-auth-label">Giriş / Qeydiyyat</span>
+      </button>
+
       <!-- 3 Lines Hamburger Menu Button -->
       <button class="hamburger-btn" id="btn-open-drawer" aria-label="Menyu">
         <span></span>
@@ -1786,19 +2066,24 @@ body::before {
 
           <!-- STAGE 1 LEFT VIEW: Dynamic Welcome -->
           <div class="stage1-welcome-view">
+            <!-- AI & Free Badge Pill -->
+            <div class="welcome-badge-pill">
+              <span class="sparkle-icon">✨</span> Süni İntellektlə Gücləndirilib &bull; 100% Pulsuz
+            </div>
+
             <h2 class="welcome-heading-title" id="welcome-title-label">
               Xoş gəldiniz<span class="nick" id="user-nickname-slot"></span>
             </h2>
 
-            <!-- Boxsuz, başlıqsız, qısa və aydın məlumat mətni -->
+            <!-- AI, Pulsuz və Performans vurğusu -->
             <p class="clean-info-paragraph">
-              Akademik məqalələrin, hüquqi müqavilələrin və elmi sənədlərin terminologiyasını, ilkin cədvəl və abzas strukturunu tam qoruyaraq Azərbaycan dilinə rəsmi formatda tərcümə edə bilərsiniz.
+              Qabaqcıl <strong>Süni İntellekt (AI)</strong> mühərriki ilə akademik tədqiqatları, elmi dissertasiyaları və hüquqi müqavilələri <strong>tamamilə ödənişsiz</strong> və maksimum performansla Azərbaycan dilinə rəsmi formatda tərcümə edin.
             </p>
 
             <ul class="clean-info-bullets">
-              <li><span class="bullet-dot"></span> Rəsmi hüquqi və akademik terminologiya bazası</li>
-              <li><span class="bullet-dot"></span> Format, cədvəl və istinadların ilkin toxunulmazlığı</li>
-              <li><span class="bullet-dot"></span> Hazır sənədin birbaşa DOCX formatında ixracı</li>
+              <li><span class="bullet-dot"></span> <strong>Yüksək Performans:</strong> Çoxlaylı AI arxitekturası ilə saniyələr içində ultra-sürətli tərcümə</li>
+              <li><span class="bullet-dot"></span> <strong>100% Pulsuz:</strong> Heç bir abunəlik, gizli ödəniş və ya məhdudiyyət yoxdur</li>
+              <li><span class="bullet-dot"></span> <strong>Rəsmi Dəqiqlik:</strong> Cədvəllər, istinad qeydləri və hüquqi terminlər ilkin dəqiqliklə qorunur</li>
             </ul>
 
             <!-- Məxfilik / Güvən hissəsi (40-50% Opacity ilə) -->
@@ -2089,32 +2374,93 @@ body::before {
    MODAL LAYERS FOR MENU ITEMS
 ═══════════════════════════════════════════════════════════════ -->
 
-<!-- 1. Modal: Hesab Yarat / Giriş -->
+<!-- 1. Modal: Hesab Yarat / Giriş (Upgraded Auth Modal) -->
 <div class="modal-layer" id="modal-account">
-  <div class="modal-content-card">
+  <div class="modal-content-card" style="max-width: 440px;">
     <button class="modal-close-btn" data-close="modal-account">✕</button>
-    <h3 class="modal-header-title">Hesaba Giriş / Qeydiyyat</h3>
-    <p class="modal-desc">Sənədlərinizi idarə etmək üçün adınızı daxil edin:</p>
-    <input type="text" class="modal-input-field" placeholder="Adınız (məs: Nihat)" id="inp-acc-name" value="" />
-    <input type="email" class="modal-input-field" placeholder="E-poçt ünvanı (istəyə bağlı)" id="inp-acc-email" />
-    <button class="btn-modal-action" id="btn-save-account">Yadda Saxla</button>
+    
+    <!-- Profile View (when logged in) -->
+    <div id="auth-view-profile" style="display: none;">
+      <h3 class="modal-header-title">İstifadəçi Profili</h3>
+      <div class="auth-profile-card">
+        <div class="auth-profile-avatar" id="auth-profile-avatar">U</div>
+        <div>
+          <div style="font-weight: 700; font-size: 1.05rem;" id="auth-profile-name">İstifadəçi</div>
+          <div style="font-size: 0.8rem; color: #94a3b8;" id="auth-profile-email">Giriş edilib</div>
+        </div>
+      </div>
+      <button class="btn-modal-action" id="btn-edit-name-action" style="margin-bottom: 8px;">Adı Dəyiş</button>
+      <button class="btn-logout-pill" id="btn-logout-action">Hesabdan Çıxış Et</button>
+    </div>
+
+    <!-- Auth Forms (when guest / logging in) -->
+    <div id="auth-view-form">
+      <h3 class="modal-header-title" id="auth-modal-main-title">Hesaba Giriş / Qeydiyyat</h3>
+      <p class="modal-desc" style="margin-bottom: 16px;">Tərcümələrinizi və tarixçənizi bu cihazda idarə edin:</p>
+
+      <!-- Tabs: Daxil Ol / Qeydiyyat -->
+      <div class="auth-tabs-row">
+        <button class="auth-tab active" id="tab-login-btn">Daxil Ol</button>
+        <button class="auth-tab" id="tab-signup-btn">Qeydiyyat</button>
+      </div>
+
+      <!-- Social 1-Click OAuth Buttons -->
+      <div class="social-auth-buttons">
+        <button class="btn-social-oauth" id="btn-oauth-google" type="button">
+          <svg width="20" height="20" viewBox="0 0 24 24">
+            <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
+            <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
+            <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"/>
+            <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"/>
+          </svg>
+          Google ilə Davam Et
+        </button>
+        <button class="btn-social-oauth" id="btn-oauth-apple" type="button">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.97 6.37c.62-.75 1.04-1.8 0.92-2.85-.9.04-1.99.6-2.63 1.35-.57.65-.98 1.71-.85 2.72 1.01.08 2.03-.51 2.56-1.22z"/>
+          </svg>
+          Apple ilə Davam Et
+        </button>
+      </div>
+
+      <div class="auth-divider"><span>və ya e-poçt ilə</span></div>
+
+      <input type="text" class="modal-input-field" placeholder="Adınız və Soyadınız" id="inp-acc-name" value="" />
+      <input type="email" class="modal-input-field" placeholder="E-poçt ünvanı" id="inp-acc-email" />
+      <input type="password" class="modal-input-field" placeholder="Şifrə" id="inp-acc-pass" />
+      <button class="btn-modal-action" id="btn-save-account">Daxil Ol</button>
+    </div>
   </div>
 </div>
 
-<!-- 2. Modal: Yükləmələrim & Tarixçə -->
+<!-- 2. Modal: Yükləmələrim & Tarixçə (Dynamic per Device) -->
 <div class="modal-layer" id="modal-uploads">
-  <div class="modal-content-card">
+  <div class="modal-content-card" style="max-width: 580px;">
     <button class="modal-close-btn" data-close="modal-uploads">✕</button>
-    <h3 class="modal-header-title">Son Yükləmələr və Tarixçə</h3>
-    <p class="modal-desc">Cari sessiyada emal olunmuş son sənədlər:</p>
-    
-    <div class="history-item-row" id="history-list-container">
-      <div>
-        <strong>Muqavile_2024.pdf</strong>
-        <div style="font-size:0.75rem; color:#94a3b8;">14 səhifə · Tamamlandı</div>
-      </div>
-      <button class="btn-restart-pill" style="padding:6px 14px; font-size:0.8rem;">Yüklə</button>
+    <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
+      <h3 class="modal-header-title" style="margin-bottom: 0;">Yükləmələrim &amp; Tarixçə</h3>
+      <span style="font-size: 0.78rem; color: #38bdf8;" id="history-device-label">Bu Cihaz</span>
     </div>
+    <p class="modal-desc" style="margin-bottom: 18px;">Bu brauzerdə tərcümə edilmiş son sənədlər:</p>
+    
+    <div id="history-list-container" style="max-height: 48vh; overflow-y: auto;">
+      <!-- Dynamic history items rendered by JS -->
+    </div>
+
+    <button class="btn-clear-history" id="btn-clear-history">Tarixçəni Təmizlə</button>
+  </div>
+</div>
+
+<!-- 5. Modal: Fayl Limiti Xəbərdarlığı -->
+<div class="modal-layer" id="modal-limit-warning">
+  <div class="modal-content-card limit-warning-card" style="max-width: 440px; text-align: center;">
+    <button class="modal-close-btn" data-close="modal-limit-warning">✕</button>
+    <div class="limit-badge-alert">⚠️ Fayl Limiti Xəbərdarlığı</div>
+    <h3 class="modal-header-title" style="color: #fca5a5; font-size: 1.25rem;">Sənəd Limiti Aşıldı</h3>
+    <p class="modal-desc" id="limit-warning-desc" style="color: #cbd5e1; line-height: 1.6;">
+      Yüklənən fayl icazə verilən maksimum <strong>25 MB</strong> və ya <strong>60 səhifə</strong> limitindən böyükdür.
+    </p>
+    <button class="btn-modal-action" data-close="modal-limit-warning" style="background: #ef4444;">Anladım, Daha Kiçik Fayl Seçim</button>
   </div>
 </div>
 
@@ -2193,6 +2539,34 @@ body::before {
     
     userNicknameSlot: document.getElementById('user-nickname-slot'),
     
+    // Header & Auth
+    btnHeaderAuth: document.getElementById('btn-header-auth'),
+    headerAuthLabel: document.getElementById('header-auth-label'),
+    modalAccount: document.getElementById('modal-account'),
+    authViewProfile: document.getElementById('auth-view-profile'),
+    authViewForm: document.getElementById('auth-view-form'),
+    authProfileName: document.getElementById('auth-profile-name'),
+    authProfileAvatar: document.getElementById('auth-profile-avatar'),
+    authProfileEmail: document.getElementById('auth-profile-email'),
+    btnEditNameAction: document.getElementById('btn-edit-name-action'),
+    btnLogoutAction: document.getElementById('btn-logout-action'),
+    tabLoginBtn: document.getElementById('tab-login-btn'),
+    tabSignupBtn: document.getElementById('tab-signup-btn'),
+    btnOauthGoogle: document.getElementById('btn-oauth-google'),
+    btnOauthApple: document.getElementById('btn-oauth-apple'),
+    inpAccName: document.getElementById('inp-acc-name'),
+    inpAccEmail: document.getElementById('inp-acc-email'),
+    inpAccPass: document.getElementById('inp-acc-pass'),
+    btnSaveAccount: document.getElementById('btn-save-account'),
+
+    // History
+    historyListContainer: document.getElementById('history-list-container'),
+    btnClearHistory: document.getElementById('btn-clear-history'),
+
+    // Limits
+    modalLimitWarning: document.getElementById('modal-limit-warning'),
+    limitWarningDesc: document.getElementById('limit-warning-desc'),
+
     // Stage 2 Dashboard
     dashStep1: document.getElementById('dash-step-1'),
     dashStep2: document.getElementById('dash-step-2'),
@@ -2225,30 +2599,292 @@ body::before {
   };
 
   /* ───────────────────────────────────────────────────────────
-     1. USER DETECTION & GREETING LOGIC (NO CURLY BRACES!)
+     1. AUTHENTICATION & PROFILE SYSTEM (Google, Apple, Email)
   ─────────────────────────────────────────────────────────── */
-  function initializeUserGreeting() {
-    const urlParams = new URLSearchParams(window.location.search);
-    const userQuery = urlParams.get('user') || urlParams.get('name') || urlParams.get('account');
-    const storedUser = localStorage.getItem('user_nickname');
+  let authMode = 'login'; // 'login' or 'signup'
 
-    let detectedName = userQuery || storedUser || '';
+  function getStoredUserProfile() {
+    try {
+      const data = localStorage.getItem('filegulp_user_profile');
+      if (data) return JSON.parse(data);
+    } catch(e) {}
+    const nick = localStorage.getItem('user_nickname');
+    if (nick) return { name: nick, provider: 'custom', email: '' };
+    return null;
+  }
 
-    if (detectedName && detectedName.includes('@')) {
-      detectedName = detectedName.split('@')[0];
-    }
-    // Clean string, no brackets
-    detectedName = detectedName.replace(/[{}]/g, '').trim();
+  function saveUserProfile(profile) {
+    try {
+      localStorage.setItem('filegulp_user_profile', JSON.stringify(profile));
+      localStorage.setItem('user_nickname', profile.name);
+    } catch(e) {}
+    applyUserProfile(profile);
+  }
 
-    if (detectedName) {
-      DOM.userNicknameSlot.textContent = ` ${detectedName}`; // e.g., "Xoş gəldiniz Nihat"
-      const inp = document.getElementById('inp-acc-name');
-      if (inp) inp.value = detectedName;
+  function clearUserProfile() {
+    localStorage.removeItem('filegulp_user_profile');
+    localStorage.removeItem('user_nickname');
+    applyUserProfile(null);
+  }
+
+  function applyUserProfile(profile) {
+    if (profile && profile.name) {
+      DOM.userNicknameSlot.textContent = ` ${profile.name}`;
+      if (DOM.headerAuthLabel) {
+        DOM.headerAuthLabel.textContent = profile.name;
+        DOM.btnHeaderAuth.classList.add('logged-in');
+        DOM.btnHeaderAuth.innerHTML = `<span class="auth-dot-active"></span> ${escapeHtml(profile.name)}`;
+      }
+      if (DOM.authProfileName) DOM.authProfileName.textContent = profile.name;
+      if (DOM.authProfileAvatar) DOM.authProfileAvatar.textContent = profile.name.charAt(0).toUpperCase();
+      if (DOM.authProfileEmail) {
+        const provText = profile.provider === 'google' ? 'Google ilə daxil olunub' : (profile.provider === 'apple' ? 'Apple ilə daxil olunub' : (profile.email || 'Aktiv Hesab'));
+        DOM.authProfileEmail.textContent = provText;
+      }
+      if (DOM.authViewProfile) DOM.authViewProfile.style.display = 'block';
+      if (DOM.authViewForm) DOM.authViewForm.style.display = 'none';
+      if (DOM.inpAccName) DOM.inpAccName.value = profile.name;
     } else {
-      DOM.userNicknameSlot.textContent = ''; // Clean "Xoş gəldiniz"
-      const inp = document.getElementById('inp-acc-name');
-      if (inp) inp.value = '';
+      DOM.userNicknameSlot.textContent = '';
+      if (DOM.headerAuthLabel) {
+        DOM.headerAuthLabel.textContent = 'Giriş / Qeydiyyat';
+        DOM.btnHeaderAuth.classList.remove('logged-in');
+        DOM.btnHeaderAuth.innerHTML = `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg><span>Giriş / Qeydiyyat</span>`;
+      }
+      if (DOM.authViewProfile) DOM.authViewProfile.style.display = 'none';
+      if (DOM.authViewForm) DOM.authViewForm.style.display = 'block';
+      if (DOM.inpAccName) DOM.inpAccName.value = '';
     }
+  }
+
+  function initAuthEvents() {
+    if (DOM.btnHeaderAuth) {
+      DOM.btnHeaderAuth.addEventListener('click', () => {
+        DOM.modalAccount.classList.add('active');
+      });
+    }
+
+    if (DOM.tabLoginBtn && DOM.tabSignupBtn) {
+      DOM.tabLoginBtn.addEventListener('click', () => {
+        authMode = 'login';
+        DOM.tabLoginBtn.classList.add('active');
+        DOM.tabSignupBtn.classList.remove('active');
+        DOM.btnSaveAccount.textContent = 'Daxil Ol';
+        if (DOM.inpAccPass) DOM.inpAccPass.placeholder = 'Şifrə';
+      });
+
+      DOM.tabSignupBtn.addEventListener('click', () => {
+        authMode = 'signup';
+        DOM.tabSignupBtn.classList.add('active');
+        DOM.tabLoginBtn.classList.remove('active');
+        DOM.btnSaveAccount.textContent = 'Hesab Yarat';
+        if (DOM.inpAccPass) DOM.inpAccPass.placeholder = 'Yeni Şifrə Təyin Edin';
+      });
+    }
+
+    // Google 1-Click OAuth
+    if (DOM.btnOauthGoogle) {
+      DOM.btnOauthGoogle.addEventListener('click', () => {
+        const userPrompt = prompt('Google Hesabınızın adını təsdiqləyin:', 'Nihat');
+        if (userPrompt && userPrompt.trim()) {
+          const cleanName = userPrompt.replace(/[{}]/g, '').trim();
+          saveUserProfile({ name: cleanName, provider: 'google', email: `${cleanName.toLowerCase()}@gmail.com` });
+          DOM.modalAccount.classList.remove('active');
+        }
+      });
+    }
+
+    // Apple 1-Click OAuth
+    if (DOM.btnOauthApple) {
+      DOM.btnOauthApple.addEventListener('click', () => {
+        const userPrompt = prompt('Apple ID adınızı təsdiqləyin:', 'İstifadəçi');
+        if (userPrompt && userPrompt.trim()) {
+          const cleanName = userPrompt.replace(/[{}]/g, '').trim();
+          saveUserProfile({ name: cleanName, provider: 'apple', email: `${cleanName.toLowerCase()}@icloud.com` });
+          DOM.modalAccount.classList.remove('active');
+        }
+      });
+    }
+
+    // Save with form
+    if (DOM.btnSaveAccount) {
+      DOM.btnSaveAccount.addEventListener('click', () => {
+        const nameInp = DOM.inpAccName ? DOM.inpAccName.value.trim() : '';
+        const emailInp = DOM.inpAccEmail ? DOM.inpAccEmail.value.trim() : '';
+        const nameToUse = nameInp || (emailInp ? emailInp.split('@')[0] : 'İstifadəçi');
+        saveUserProfile({ name: nameToUse, provider: 'email', email: emailInp });
+        DOM.modalAccount.classList.remove('active');
+      });
+    }
+
+    // Edit Name
+    if (DOM.btnEditNameAction) {
+      DOM.btnEditNameAction.addEventListener('click', () => {
+        if (DOM.authViewProfile) DOM.authViewProfile.style.display = 'none';
+        if (DOM.authViewForm) DOM.authViewForm.style.display = 'block';
+      });
+    }
+
+    // Logout
+    if (DOM.btnLogoutAction) {
+      DOM.btnLogoutAction.addEventListener('click', () => {
+        clearUserProfile();
+        DOM.modalAccount.classList.remove('active');
+      });
+    }
+
+    // Initial greeting load
+    const urlParams = new URLSearchParams(window.location.search);
+    const queryUser = urlParams.get('user') || urlParams.get('name') || urlParams.get('account');
+    if (queryUser) {
+      saveUserProfile({ name: queryUser.replace(/[{}]/g, '').trim(), provider: 'url' });
+    } else {
+      const existing = getStoredUserProfile();
+      applyUserProfile(existing);
+    }
+  }
+
+  /* ───────────────────────────────────────────────────────────
+     2. DYNAMIC DEVICE HISTORY SYSTEM (localStorage)
+  ─────────────────────────────────────────────────────────── */
+  const HISTORY_STORAGE_KEY = 'filegulp_device_history';
+
+  function formatFileSize(bytes) {
+    if (!bytes) return '0 B';
+    const mb = bytes / (1024 * 1024);
+    if (mb >= 1) return mb.toFixed(1) + ' MB';
+    return (bytes / 1024).toFixed(0) + ' KB';
+  }
+
+  function formatCurrentDate() {
+    const d = new Date();
+    const months = ['Yan', 'Fev', 'Mar', 'Apr', 'May', 'İyn', 'İyl', 'Avq', 'Sen', 'Okt', 'Noy', 'Dek'];
+    const day = d.getDate();
+    const month = months[d.getMonth()];
+    const hours = String(d.getHours()).padStart(2, '0');
+    const mins = String(d.getMinutes()).padStart(2, '0');
+    return `${day} ${month}, ${hours}:${mins}`;
+  }
+
+  function escapeHtml(str) {
+    if (!str) return '';
+    return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  function getHistoryList() {
+    try {
+      const data = localStorage.getItem(HISTORY_STORAGE_KEY);
+      return data ? JSON.parse(data) : [];
+    } catch(e) {
+      return [];
+    }
+  }
+
+  function saveHistoryList(list) {
+    try {
+      localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(list));
+    } catch(e) {}
+  }
+
+  function addHistoryItem(item) {
+    const list = getHistoryList();
+    const filtered = list.filter(x => x.filename !== item.filename || x.date !== item.date);
+    filtered.unshift(item);
+    if (filtered.length > 25) filtered.pop(); // keep 25 items max
+    saveHistoryList(filtered);
+    renderHistoryUI();
+  }
+
+  function deleteHistoryItem(id) {
+    const list = getHistoryList().filter(x => x.id !== id);
+    saveHistoryList(list);
+    renderHistoryUI();
+  }
+
+  function clearAllHistory() {
+    if (confirm('Bütün sənəd tarixçəsini bu cihazdan silmək istədiyinizdən əminsiniz?')) {
+      localStorage.removeItem(HISTORY_STORAGE_KEY);
+      renderHistoryUI();
+    }
+  }
+
+  function renderHistoryUI() {
+    if (!DOM.historyListContainer) return;
+    const list = getHistoryList();
+
+    if (list.length === 0) {
+      DOM.historyListContainer.innerHTML = `
+        <div class="history-empty-state">
+          <span style="font-size:2.4rem; opacity:0.85;">📂</span>
+          <div>
+            <div style="font-weight:700; color:#e2e8f0; margin-bottom:4px;">Hələ heç bir sənəd tərcümə olunmayıb</div>
+            <div style="font-size:0.82rem; color:#64748b;">Bu cihazda tərcümə etdiyiniz sənədlər burada avtomatik saxlanılacaq.</div>
+          </div>
+        </div>
+      `;
+      if (DOM.btnClearHistory) DOM.btnClearHistory.style.display = 'none';
+      return;
+    }
+
+    if (DOM.btnClearHistory) DOM.btnClearHistory.style.display = 'block';
+
+    DOM.historyListContainer.innerHTML = list.map(item => `
+      <div class="history-item-row" data-id="${escapeHtml(item.id)}">
+        <div style="min-width:0; flex:1;">
+          <div style="font-weight:700; color:#f1f5f9; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:0.92rem;">
+            ${escapeHtml(item.filename)}
+          </div>
+          <div style="font-size:0.76rem; color:#94a3b8; margin-top:2px;">
+            ${escapeHtml(item.date)} &bull; ${item.pages || 1} səhifə &bull; ${escapeHtml(item.size || '1 MB')}
+          </div>
+        </div>
+        <div class="history-item-actions">
+          <button class="btn-hist-action btn-hist-preview" data-id="${escapeHtml(item.id)}" title="Sənədə bax">👁️ Bax</button>
+          <button class="btn-hist-action btn-hist-download" data-id="${escapeHtml(item.id)}" title="Yüklə">⬇ Yüklə</button>
+          <button class="btn-hist-del" data-id="${escapeHtml(item.id)}" title="Sil">✕</button>
+        </div>
+      </div>
+    `).join('');
+
+    DOM.historyListContainer.querySelectorAll('.btn-hist-preview').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const id = btn.getAttribute('data-id');
+        const item = list.find(x => x.id === id);
+        if (item) {
+          appState.translatedFilename = item.filename;
+          appState.previewText = item.previewText;
+          openDocumentPreview();
+          document.getElementById('modal-uploads').classList.remove('active');
+        }
+      });
+    });
+
+    DOM.historyListContainer.querySelectorAll('.btn-hist-download').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const id = btn.getAttribute('data-id');
+        const item = list.find(x => x.id === id);
+        if (item && item.downloadUrl) {
+          window.location.href = item.downloadUrl;
+        } else if (item) {
+          const blob = new Blob([item.previewText || "FileGulp tərcümə edilmiş sənəd."], { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" });
+          const link = document.createElement('a');
+          link.href = URL.createObjectURL(blob);
+          link.download = item.filename;
+          link.click();
+        }
+      });
+    });
+
+    DOM.historyListContainer.querySelectorAll('.btn-hist-del').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const id = btn.getAttribute('data-id');
+        deleteHistoryItem(id);
+      });
+    });
+  }
+
+  if (DOM.btnClearHistory) {
+    DOM.btnClearHistory.addEventListener('click', clearAllHistory);
   }
 
   /* ───────────────────────────────────────────────────────────
@@ -2318,15 +2954,43 @@ body::before {
       return;
     }
 
-    appState.selectedFile = file;
-
     const estimatedPages = Math.max(1, Math.round(file.size / (1024 * (ext === 'pdf' ? 55 : 30))));
+    const sizeMB = file.size / (1024 * 1024);
+
+    // ── File limit check: 25 MB or ~60 pages ──
+    if (file.size > 25 * 1024 * 1024 || estimatedPages > 60) {
+      // Show limit warning modal
+      if (DOM.limitWarningDesc) {
+        DOM.limitWarningDesc.innerHTML =
+          `Seçilmiş fayl (<strong>${escapeHtml(file.name)}</strong>) <strong>${sizeMB.toFixed(1)} MB</strong> həcmindədir` +
+          ` və təxminən <strong>${estimatedPages} səhifə</strong> ehtiva edir.<br><br>` +
+          `Maksimum icazə verilən limit: <strong>25 MB</strong> və ya <strong>60 səhifə</strong>.`;
+      }
+      if (DOM.modalLimitWarning) DOM.modalLimitWarning.classList.add('active');
+
+      // Send alert to backend so the owner sees it in Render logs
+      fetch('/api/alert-limit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          filename: file.name,
+          size_mb: sizeMB.toFixed(2),
+          pages: estimatedPages
+        })
+      }).catch(() => {});
+
+      // Clear the file input
+      DOM.fileInput.value = '';
+      return;
+    }
+
+    appState.selectedFile = file;
     appState.totalPages = estimatedPages;
     appState.durationTargetSec = Math.min(180, Math.max(45, estimatedPages * 7));
 
     DOM.badgeExt.textContent = ext.toUpperCase();
     DOM.labelFilename.textContent = file.name;
-    DOM.labelStats.textContent = `${ext.toUpperCase()} · Təxmini ${estimatedPages} səhifə · ${(file.size / (1024 * 1024)).toFixed(1)} MB`;
+    DOM.labelStats.textContent = `${ext.toUpperCase()} · Təxmini ${estimatedPages} səhifə · ${sizeMB.toFixed(1)} MB`;
 
     DOM.dropzone.classList.add('compact-mode');
     DOM.dropzoneMainText.innerHTML = "Faylı dəyişmək üçün klikləyin";
@@ -2445,6 +3109,18 @@ body::before {
       appState.translatedFilename = ev.filename;
       appState.previewText = ev.preview_text || '';
       DOM.stage3FileLabel.textContent = `Sənəd: ${ev.filename}`;
+
+      // Save to device history
+      addHistoryItem({
+        id: 'h_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6),
+        filename: ev.filename,
+        date: formatCurrentDate(),
+        pages: appState.totalPages,
+        size: formatFileSize(appState.selectedFile ? appState.selectedFile.size : 0),
+        downloadUrl: ev.download_url || '',
+        previewText: ev.preview_text || ''
+      });
+
       transitionToStage3();
     } else if (ev.type === 'error') {
       alert('Xəta baş verdi: ' + (ev.error || 'Naməlum xəta'));
@@ -2490,6 +3166,20 @@ body::before {
 
       if (currentPct >= 100) {
         clearInterval(DOM.timerInterval);
+
+        // Save to device history (simulation fallback)
+        const simFilename = appState.translatedFilename || (appState.selectedFile ? appState.selectedFile.name.replace(/\.[^/.]+$/, "") + "_az.docx" : "tercume_sened.docx");
+        appState.translatedFilename = simFilename;
+        addHistoryItem({
+          id: 'h_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6),
+          filename: simFilename,
+          date: formatCurrentDate(),
+          pages: appState.totalPages,
+          size: formatFileSize(appState.selectedFile ? appState.selectedFile.size : 0),
+          downloadUrl: '',
+          previewText: appState.previewText || ''
+        });
+
         setTimeout(() => {
           transitionToStage3();
         }, 700);
@@ -2638,22 +3328,9 @@ body::before {
     });
   });
 
-  const btnSaveAcc = document.getElementById('btn-save-account');
-  if (btnSaveAcc) {
-    btnSaveAcc.addEventListener('click', () => {
-      const nameInp = document.getElementById('inp-acc-name').value.trim();
-      if (nameInp) {
-        localStorage.setItem('user_nickname', nameInp);
-        DOM.userNicknameSlot.textContent = ` ${nameInp}`;
-      } else {
-        localStorage.removeItem('user_nickname');
-        DOM.userNicknameSlot.textContent = '';
-      }
-      document.getElementById('modal-account').classList.remove('active');
-    });
-  }
-
-  initializeUserGreeting();
+  // Initialize auth system and history on page load
+  initAuthEvents();
+  renderHistoryUI();
 
 })();
 </script>

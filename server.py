@@ -44,6 +44,30 @@ async def serve_index(request: Request):
     return HTMLResponse(content)
 
 
+MAX_FILE_SIZE_BYTES = 25 * 1024 * 1024  # 25 MB
+
+
+async def handle_alert_limit(request: Request):
+    """Receive client-side limit alerts (e.g. huge file selected) and log immediately."""
+    try:
+        data = await request.json()
+    except Exception:
+        data = {}
+    fname = data.get("filename", "Bilinmir")
+    size_mb = data.get("size_mb", "Bilinmir")
+    pages = data.get("pages", "Bilinmir")
+    client_ip = request.client.host if request.client else "unknown"
+    print(f"\n" + "="*70, file=sys.stderr)
+    print(f"🚨 [LIMIT ALERT] BÖYÜK FAYL CƏHDİ AŞKARLANDI (Brauzerdən Bildiriş)!", file=sys.stderr)
+    print(f"   Fayl adı      : {fname}", file=sys.stderr)
+    print(f"   Həcm          : {size_mb} MB (Maksimum limit: 25 MB)", file=sys.stderr)
+    print(f"   Təxmini səhifə: {pages} səhifə", file=sys.stderr)
+    print(f"   İstifadəçi IP : {client_ip}", file=sys.stderr)
+    print(f"   Tarix         : {time.strftime('%Y-%m-%d %H:%M:%S')}", file=sys.stderr)
+    print("="*70 + "\n", file=sys.stderr)
+    return JSONResponse({"status": "alert_logged"})
+
+
 async def handle_translate(request: Request):
     """Handle document translation stream via Server-Sent Events (SSE)."""
     form = await request.form()
@@ -54,6 +78,22 @@ async def handle_translate(request: Request):
 
     filename = uploaded_file.filename
     file_bytes = await uploaded_file.read()
+
+    # 25 MB Limit check
+    if len(file_bytes) > MAX_FILE_SIZE_BYTES:
+        size_mb = len(file_bytes) / (1024 * 1024)
+        client_ip = request.client.host if request.client else "unknown"
+        print(f"\n" + "="*70, file=sys.stderr)
+        print(f"🚨 [LIMIT ALERT] BÖYÜK FAYL SERVERDƏ BLOKLANDI!", file=sys.stderr)
+        print(f"   Fayl adı      : {filename}", file=sys.stderr)
+        print(f"   Həcm          : {size_mb:.2f} MB (Maksimum icazə: 25 MB)", file=sys.stderr)
+        print(f"   İstifadəçi IP : {client_ip}", file=sys.stderr)
+        print(f"   Tarix         : {time.strftime('%Y-%m-%d %H:%M:%S')}", file=sys.stderr)
+        print("="*70 + "\n", file=sys.stderr)
+        return JSONResponse(
+            {"error": f"Fayl çox böyükdür ({size_mb:.1f} MB). Maksimum icazə verilən həcm 25 MB-dır."},
+            status_code=400,
+        )
 
     job_id = str(uuid.uuid4())
     start_time = time.time()
@@ -203,6 +243,7 @@ def cleanup_old_files():
 routes = [
     Route("/", serve_index, methods=["GET"]),
     Route("/api/translate", handle_translate, methods=["POST"]),
+    Route("/api/alert-limit", handle_alert_limit, methods=["POST"]),
     Route("/api/download/{job_id}", handle_download, methods=["GET"]),
 ]
 
