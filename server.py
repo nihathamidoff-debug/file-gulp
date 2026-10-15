@@ -21,6 +21,25 @@ load_dotenv()
 # Import the existing processing pipeline
 from streamlit_app import process_document_pipeline
 
+# Import database and authentication handlers
+from src.database import init_db, add_user_history_entry
+from src.auth import (
+    get_authenticated_user,
+    handle_auth_config,
+    handle_auth_me,
+    handle_auth_google,
+    handle_auth_apple,
+    handle_auth_register,
+    handle_auth_login,
+    handle_auth_logout,
+    handle_auth_update_name,
+    handle_user_history_get,
+    handle_user_history_clear,
+)
+
+# Initialize database
+init_db()
+
 # In-memory storage for completed translated files ready for download
 # job_id -> (docx_bytes, output_filename, timestamp)
 DOWNLOAD_CACHE: Dict[str, Tuple[bytes, str, float]] = {}
@@ -193,6 +212,21 @@ async def handle_translate(request: Request):
             preview_paragraphs = [c.get("translated_text", "") for c in chunks if c.get("translated_text")]
             preview_text = "\n\n".join(preview_paragraphs) if preview_paragraphs else ""
 
+            # Record to database if user is logged in
+            auth_user = get_authenticated_user(request)
+            if auth_user:
+                try:
+                    add_user_history_entry(
+                        user_id=auth_user["id"],
+                        filename=out_filename,
+                        pages=len(chunks) if chunks else 1,
+                        size_bytes=len(file_bytes),
+                        download_url=f"/api/download/{job_id}",
+                        preview_text=preview_text[:500] if preview_text else "",
+                    )
+                except Exception as db_err:
+                    print(f"User history DB save failed: {db_err}", file=sys.stderr)
+
             complete_msg = {
                 "type": "complete",
                 "filename": out_filename,
@@ -245,6 +279,18 @@ routes = [
     Route("/api/translate", handle_translate, methods=["POST"]),
     Route("/api/alert-limit", handle_alert_limit, methods=["POST"]),
     Route("/api/download/{job_id}", handle_download, methods=["GET"]),
+    # Real Authentication & Database User Management
+    Route("/api/auth/config", handle_auth_config, methods=["GET"]),
+    Route("/api/auth/me", handle_auth_me, methods=["GET"]),
+    Route("/api/auth/google", handle_auth_google, methods=["POST"]),
+    Route("/api/auth/apple", handle_auth_apple, methods=["POST"]),
+    Route("/api/auth/register", handle_auth_register, methods=["POST"]),
+    Route("/api/auth/login", handle_auth_login, methods=["POST"]),
+    Route("/api/auth/logout", handle_auth_logout, methods=["POST"]),
+    Route("/api/auth/update-name", handle_auth_update_name, methods=["POST"]),
+    # User Database History
+    Route("/api/user/history", handle_user_history_get, methods=["GET"]),
+    Route("/api/user/history/clear", handle_user_history_clear, methods=["POST", "DELETE"]),
 ]
 
 app = Starlette(debug=False, routes=routes)

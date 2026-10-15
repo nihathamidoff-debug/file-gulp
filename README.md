@@ -27,6 +27,17 @@ The document ingestion layer (`src/document_ingestion.py`) provides unified form
   - Footnote definitions from `word/footnotes.xml` are parsed and associated directly with their referencing paragraphs and exposed in the document metadata.
 - **DOCX Limitations**: DOCX documents are flow-based without pre-rendered page boundaries (`page_count` is `None`). Floating text boxes, comments, and tracked changes are not extracted.
 
+## Web Server & Authentication System
+
+FileGulp includes a modern web server (`server.py`) and UI (`filegulp_ui.html`) with real, database-backed authentication:
+- **Authentication Providers**: Google Sign-In (OAuth 2.0 / Google Identity Services), Apple Sign-In, and Email/Password with PBKDF2-HMAC-SHA256 password hashing.
+- **SQLite Database**: Persists user profiles (`users` table), active sessions with secure tokens (`sessions` table), and document translation history (`user_history` table) located at `data/filegulp.db`.
+- **Run the Web Server**:
+  ```bash
+  python server.py
+  ```
+  Then navigate to `http://localhost:8000` in your web browser.
+
 ## Project Setup
 
 1. **Create a virtual environment:**
@@ -50,17 +61,22 @@ The document ingestion layer (`src/document_ingestion.py`) provides unified form
    ```
 
 4. **Run the application:**
-   - Without arguments (foundation status check):
+   - Web Server:
+     ```bash
+     python server.py
+     ```
+   - Streamlit interface:
+     ```bash
+     streamlit run streamlit_app.py
+     ```
+   - CLI foundation status check:
      ```bash
      python app.py
-     ```
-   - Extract text from a PDF file:
-     ```bash
-     python app.py path/to/document.pdf
      ```
 
 5. **Run the tests:**
    ```bash
    pytest
    ```
+
 

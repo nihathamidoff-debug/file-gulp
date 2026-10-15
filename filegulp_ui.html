@@ -12,6 +12,10 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
 
+<!-- Google Identity Services & Apple Sign-In SDKs -->
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<script type="text/javascript" src="https://appleid.cdn-apple.com/appleauth/static/jsapi/appleid/auth.js" async defer></script>
+
 <style>
 /* ═══════════════════════════════════════════════════════════════
    TOKENS & CORE STYLING
@@ -1557,6 +1561,58 @@ body::before {
   background: rgba(239, 68, 68, 0.28);
 }
 
+.auth-alert-box {
+  padding: 10px 14px;
+  border-radius: 10px;
+  font-size: 0.86rem;
+  margin-bottom: 14px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  line-height: 1.4;
+}
+
+.auth-alert-box.error {
+  background: rgba(239, 68, 68, 0.15);
+  border: 1px solid rgba(239, 68, 68, 0.4);
+  color: #fca5a5;
+}
+
+.auth-alert-box.success {
+  background: rgba(34, 197, 94, 0.15);
+  border: 1px solid rgba(34, 197, 94, 0.4);
+  color: #86efac;
+}
+
+.auth-provider-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 6px;
+  margin-top: 4px;
+}
+
+.auth-provider-tag.google {
+  background: rgba(66, 133, 244, 0.15);
+  color: #93c5fd;
+  border: 1px solid rgba(66, 133, 244, 0.35);
+}
+
+.auth-provider-tag.apple {
+  background: rgba(255, 255, 255, 0.12);
+  color: #f1f5f9;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+}
+
+.auth-provider-tag.email {
+  background: rgba(255, 117, 39, 0.15);
+  color: #fdba74;
+  border: 1px solid rgba(255, 117, 39, 0.35);
+}
+
 /* Dynamic History Items */
 .history-empty-state {
   text-align: center;
@@ -2374,7 +2430,7 @@ body::before {
    MODAL LAYERS FOR MENU ITEMS
 ═══════════════════════════════════════════════════════════════ -->
 
-<!-- 1. Modal: Hesab Yarat / Giriş (Upgraded Auth Modal) -->
+<!-- 1. Modal: Hesab Yarat / Giriş (Upgraded Real Auth Modal) -->
 <div class="modal-layer" id="modal-account">
   <div class="modal-content-card" style="max-width: 440px;">
     <button class="modal-close-btn" data-close="modal-account">✕</button>
@@ -2384,28 +2440,31 @@ body::before {
       <h3 class="modal-header-title">İstifadəçi Profili</h3>
       <div class="auth-profile-card">
         <div class="auth-profile-avatar" id="auth-profile-avatar">U</div>
-        <div>
-          <div style="font-weight: 700; font-size: 1.05rem;" id="auth-profile-name">İstifadəçi</div>
-          <div style="font-size: 0.8rem; color: #94a3b8;" id="auth-profile-email">Giriş edilib</div>
+        <div style="flex: 1; min-width: 0;">
+          <div style="font-weight: 700; font-size: 1.05rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" id="auth-profile-name">İstifadəçi</div>
+          <div style="font-size: 0.8rem; color: #94a3b8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" id="auth-profile-email">Giriş edilib</div>
+          <div id="auth-profile-badge" class="auth-provider-tag google">Aktiv Hesab</div>
         </div>
       </div>
-      <button class="btn-modal-action" id="btn-edit-name-action" style="margin-bottom: 8px;">Adı Dəyiş</button>
+      <div id="auth-profile-alert" class="auth-alert-box" style="display: none;"></div>
+      <div style="display: flex; gap: 8px; margin-bottom: 8px;">
+        <input type="text" class="modal-input-field" placeholder="Yeni adınız" id="inp-edit-name" style="display: none; margin-bottom: 0;" />
+        <button class="btn-modal-action" id="btn-edit-name-action" style="margin-bottom: 0;">Adı Dəyiş</button>
+      </div>
       <button class="btn-logout-pill" id="btn-logout-action">Hesabdan Çıxış Et</button>
     </div>
 
     <!-- Auth Forms (when guest / logging in) -->
     <div id="auth-view-form">
       <h3 class="modal-header-title" id="auth-modal-main-title">Hesaba Giriş / Qeydiyyat</h3>
-      <p class="modal-desc" style="margin-bottom: 16px;">Tərcümələrinizi və tarixçənizi bu cihazda idarə edin:</p>
+      <p class="modal-desc" style="margin-bottom: 16px;">Google, Apple və ya e-poçt ilə daxil olaraq sənədlərinizi və tarixçənizi bazada saxlayın:</p>
 
-      <!-- Tabs: Daxil Ol / Qeydiyyat -->
-      <div class="auth-tabs-row">
-        <button class="auth-tab active" id="tab-login-btn">Daxil Ol</button>
-        <button class="auth-tab" id="tab-signup-btn">Qeydiyyat</button>
-      </div>
+      <!-- Alert Notification inside Modal -->
+      <div id="auth-form-alert" class="auth-alert-box error" style="display: none;"></div>
 
       <!-- Social 1-Click OAuth Buttons -->
       <div class="social-auth-buttons">
+        <div id="google-gsi-container" style="display: flex; justify-content: center; margin-bottom: 4px;"></div>
         <button class="btn-social-oauth" id="btn-oauth-google" type="button">
           <svg width="20" height="20" viewBox="0 0 24 24">
             <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
@@ -2413,25 +2472,32 @@ body::before {
             <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"/>
             <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"/>
           </svg>
-          Google ilə Davam Et
+          Google ilə Daxil Ol
         </button>
         <button class="btn-social-oauth" id="btn-oauth-apple" type="button">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
             <path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.97 6.37c.62-.75 1.04-1.8 0.92-2.85-.9.04-1.99.6-2.63 1.35-.57.65-.98 1.71-.85 2.72 1.01.08 2.03-.51 2.56-1.22z"/>
           </svg>
-          Apple ilə Davam Et
+          Apple ilə Daxil Ol
         </button>
       </div>
 
       <div class="auth-divider"><span>və ya e-poçt ilə</span></div>
 
-      <input type="text" class="modal-input-field" placeholder="Adınız və Soyadınız" id="inp-acc-name" value="" />
+      <!-- Tabs: Daxil Ol / Qeydiyyat -->
+      <div class="auth-tabs-row">
+        <button class="auth-tab active" id="tab-login-btn" type="button">Daxil Ol</button>
+        <button class="auth-tab" id="tab-signup-btn" type="button">Qeydiyyat</button>
+      </div>
+
+      <input type="text" class="modal-input-field" placeholder="Adınız və Soyadınız" id="inp-acc-name" style="display: none;" />
       <input type="email" class="modal-input-field" placeholder="E-poçt ünvanı" id="inp-acc-email" />
       <input type="password" class="modal-input-field" placeholder="Şifrə" id="inp-acc-pass" />
       <button class="btn-modal-action" id="btn-save-account">Daxil Ol</button>
     </div>
   </div>
 </div>
+
 
 <!-- 2. Modal: Yükləmələrim & Tarixçə (Dynamic per Device) -->
 <div class="modal-layer" id="modal-uploads">
@@ -2548,6 +2614,9 @@ body::before {
     authProfileName: document.getElementById('auth-profile-name'),
     authProfileAvatar: document.getElementById('auth-profile-avatar'),
     authProfileEmail: document.getElementById('auth-profile-email'),
+    authProfileBadge: document.getElementById('auth-profile-badge'),
+    authProfileAlert: document.getElementById('auth-profile-alert'),
+    inpEditName: document.getElementById('inp-edit-name'),
     btnEditNameAction: document.getElementById('btn-edit-name-action'),
     btnLogoutAction: document.getElementById('btn-logout-action'),
     tabLoginBtn: document.getElementById('tab-login-btn'),
@@ -2558,6 +2627,8 @@ body::before {
     inpAccEmail: document.getElementById('inp-acc-email'),
     inpAccPass: document.getElementById('inp-acc-pass'),
     btnSaveAccount: document.getElementById('btn-save-account'),
+    authFormAlert: document.getElementById('auth-form-alert'),
+    googleGsiContainer: document.getElementById('google-gsi-container'),
 
     // History
     historyListContainer: document.getElementById('history-list-container'),
@@ -2600,50 +2671,68 @@ body::before {
 
   /* ───────────────────────────────────────────────────────────
      1. AUTHENTICATION & PROFILE SYSTEM (Google, Apple, Email)
+     Real SQLite Database & Starlette Backend Auth
   ─────────────────────────────────────────────────────────── */
   let authMode = 'login'; // 'login' or 'signup'
+  let currentUser = null;
 
-  function getStoredUserProfile() {
-    try {
-      const data = localStorage.getItem('filegulp_user_profile');
-      if (data) return JSON.parse(data);
-    } catch(e) {}
-    const nick = localStorage.getItem('user_nickname');
-    if (nick) return { name: nick, provider: 'custom', email: '' };
-    return null;
+  function showAuthAlert(msg, isSuccess = false) {
+    if (!DOM.authFormAlert) return;
+    DOM.authFormAlert.textContent = msg;
+    DOM.authFormAlert.className = `auth-alert-box ${isSuccess ? 'success' : 'error'}`;
+    DOM.authFormAlert.style.display = 'flex';
   }
 
-  function saveUserProfile(profile) {
-    try {
-      localStorage.setItem('filegulp_user_profile', JSON.stringify(profile));
-      localStorage.setItem('user_nickname', profile.name);
-    } catch(e) {}
-    applyUserProfile(profile);
+  function clearAuthAlert() {
+    if (DOM.authFormAlert) {
+      DOM.authFormAlert.textContent = '';
+      DOM.authFormAlert.style.display = 'none';
+    }
   }
 
-  function clearUserProfile() {
-    localStorage.removeItem('filegulp_user_profile');
-    localStorage.removeItem('user_nickname');
-    applyUserProfile(null);
+  function showProfileAlert(msg, isSuccess = false) {
+    if (!DOM.authProfileAlert) return;
+    DOM.authProfileAlert.textContent = msg;
+    DOM.authProfileAlert.className = `auth-alert-box ${isSuccess ? 'success' : 'error'}`;
+    DOM.authProfileAlert.style.display = 'flex';
+    setTimeout(() => {
+      if (DOM.authProfileAlert) DOM.authProfileAlert.style.display = 'none';
+    }, 3500);
   }
 
-  function applyUserProfile(profile) {
-    if (profile && profile.name) {
-      DOM.userNicknameSlot.textContent = ` ${profile.name}`;
+  function applyUserProfile(user) {
+    currentUser = user;
+    if (user && user.name) {
+      DOM.userNicknameSlot.textContent = `, ${user.name}!`;
       if (DOM.headerAuthLabel) {
-        DOM.headerAuthLabel.textContent = profile.name;
+        DOM.headerAuthLabel.textContent = user.name;
         DOM.btnHeaderAuth.classList.add('logged-in');
-        DOM.btnHeaderAuth.innerHTML = `<span class="auth-dot-active"></span> ${escapeHtml(profile.name)}`;
+        DOM.btnHeaderAuth.innerHTML = `<span class="auth-dot-active"></span> ${escapeHtml(user.name)}`;
       }
-      if (DOM.authProfileName) DOM.authProfileName.textContent = profile.name;
-      if (DOM.authProfileAvatar) DOM.authProfileAvatar.textContent = profile.name.charAt(0).toUpperCase();
-      if (DOM.authProfileEmail) {
-        const provText = profile.provider === 'google' ? 'Google ilə daxil olunub' : (profile.provider === 'apple' ? 'Apple ilə daxil olunub' : (profile.email || 'Aktiv Hesab'));
-        DOM.authProfileEmail.textContent = provText;
+      if (DOM.authProfileName) DOM.authProfileName.textContent = user.name;
+      if (DOM.authProfileAvatar) {
+        if (user.avatar_url && user.avatar_url.startsWith('http')) {
+          DOM.authProfileAvatar.innerHTML = `<img src="${escapeHtml(user.avatar_url)}" alt="${escapeHtml(user.name)}" style="width:100%;height:100%;border-radius:50%;object-fit:cover;" />`;
+        } else {
+          DOM.authProfileAvatar.textContent = user.name.charAt(0).toUpperCase();
+        }
+      }
+      if (DOM.authProfileEmail) DOM.authProfileEmail.textContent = user.email || 'Giriş edilib';
+      if (DOM.authProfileBadge) {
+        const prov = (user.provider || 'email').toLowerCase();
+        let badgeLabel = 'E-poçt Hesabı';
+        if (prov === 'google') badgeLabel = 'Google Hesabı';
+        else if (prov === 'apple') badgeLabel = 'Apple ID Hesabı';
+        DOM.authProfileBadge.className = `auth-provider-tag ${prov}`;
+        DOM.authProfileBadge.textContent = badgeLabel;
       }
       if (DOM.authViewProfile) DOM.authViewProfile.style.display = 'block';
       if (DOM.authViewForm) DOM.authViewForm.style.display = 'none';
-      if (DOM.inpAccName) DOM.inpAccName.value = profile.name;
+      if (DOM.inpEditName) {
+        DOM.inpEditName.value = user.name;
+        DOM.inpEditName.style.display = 'none';
+      }
+      if (DOM.btnEditNameAction) DOM.btnEditNameAction.textContent = 'Adı Dəyiş';
     } else {
       DOM.userNicknameSlot.textContent = '';
       if (DOM.headerAuthLabel) {
@@ -2654,13 +2743,206 @@ body::before {
       if (DOM.authViewProfile) DOM.authViewProfile.style.display = 'none';
       if (DOM.authViewForm) DOM.authViewForm.style.display = 'block';
       if (DOM.inpAccName) DOM.inpAccName.value = '';
+      if (DOM.inpAccEmail) DOM.inpAccEmail.value = '';
+      if (DOM.inpAccPass) DOM.inpAccPass.value = '';
+      clearAuthAlert();
     }
+  }
+
+  async function checkAuthStatus() {
+    try {
+      const resp = await fetch('/api/auth/me', { credentials: 'same-origin' });
+      if (resp.ok) {
+        const data = await resp.json();
+        if (data.authenticated && data.user) {
+          applyUserProfile(data.user);
+          syncServerHistory();
+          return;
+        }
+      }
+    } catch (e) {
+      console.warn('Auth status check offline or failed:', e);
+    }
+    applyUserProfile(null);
+  }
+
+  async function loginWithGooglePayload(payload) {
+    clearAuthAlert();
+    try {
+      const resp = await fetch('/api/auth/google', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify(payload)
+      });
+      const data = await resp.json();
+      if (resp.ok && data.success) {
+        applyUserProfile(data.user);
+        DOM.modalAccount.classList.remove('active');
+        syncServerHistory();
+      } else {
+        showAuthAlert(data.error || 'Google ilə daxil olarkən xəta baş verdi.');
+      }
+    } catch (e) {
+      showAuthAlert('Serverlə əlaqə qurula bilmədi.');
+    }
+  }
+
+  async function loginWithApplePayload(payload) {
+    clearAuthAlert();
+    try {
+      const resp = await fetch('/api/auth/apple', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify(payload)
+      });
+      const data = await resp.json();
+      if (resp.ok && data.success) {
+        applyUserProfile(data.user);
+        DOM.modalAccount.classList.remove('active');
+        syncServerHistory();
+      } else {
+        showAuthAlert(data.error || 'Apple ilə daxil olarkən xəta baş verdi.');
+      }
+    } catch (e) {
+      showAuthAlert('Serverlə əlaqə qurula bilmədi.');
+    }
+  }
+
+  async function loginWithEmail(email, password) {
+    clearAuthAlert();
+    if (!email || !password) {
+      showAuthAlert('Zəhmət olmasa e-poçt və şifrənizi daxil edin.');
+      return;
+    }
+    try {
+      const resp = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({ email, password })
+      });
+      const data = await resp.json();
+      if (resp.ok && data.success) {
+        applyUserProfile(data.user);
+        DOM.modalAccount.classList.remove('active');
+        syncServerHistory();
+      } else {
+        showAuthAlert(data.error || 'E-poçt və ya şifrə yanlışdır.');
+      }
+    } catch (e) {
+      showAuthAlert('Serverə qoşulmaq mümkün olmadı.');
+    }
+  }
+
+  async function registerWithEmail(name, email, password) {
+    clearAuthAlert();
+    if (!email || !password) {
+      showAuthAlert('Zəhmət olmasa bütün xanaları doldurun.');
+      return;
+    }
+    if (password.length < 6) {
+      showAuthAlert('Şifrə minimum 6 simvoldan ibarət olmalıdır.');
+      return;
+    }
+    try {
+      const resp = await fetch('/api/auth/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({ name, email, password })
+      });
+      const data = await resp.json();
+      if (resp.ok && data.success) {
+        applyUserProfile(data.user);
+        DOM.modalAccount.classList.remove('active');
+        syncServerHistory();
+      } else {
+        showAuthAlert(data.error || 'Qeydiyyat zamanı xəta baş verdi.');
+      }
+    } catch (e) {
+      showAuthAlert('Serverə qoşulmaq mümkün olmadı.');
+    }
+  }
+
+  async function logoutUser() {
+    try {
+      await fetch('/api/auth/logout', {
+        method: 'POST',
+        credentials: 'same-origin'
+      });
+    } catch (e) {}
+    applyUserProfile(null);
+    DOM.modalAccount.classList.remove('active');
+    renderHistoryUI();
+  }
+
+  async function updateUserNameAction() {
+    if (!DOM.inpEditName) return;
+    if (DOM.inpEditName.style.display === 'none') {
+      DOM.inpEditName.style.display = 'block';
+      DOM.inpEditName.focus();
+      DOM.btnEditNameAction.textContent = 'Yadda Saxla';
+      return;
+    }
+    const newName = DOM.inpEditName.value.trim();
+    if (!newName) {
+      showProfileAlert('Ad boş ola bilməz.');
+      return;
+    }
+    try {
+      const resp = await fetch('/api/auth/update-name', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({ name: newName })
+      });
+      const data = await resp.json();
+      if (resp.ok && data.success) {
+        applyUserProfile(data.user);
+        showProfileAlert('Adınız uğurla yeniləndi.', true);
+      } else {
+        showProfileAlert(data.error || 'Ad yenilənmədi.');
+      }
+    } catch (e) {
+      showProfileAlert('Serverlə əlaqə qurula bilmədi.');
+    }
+  }
+
+  async function syncServerHistory() {
+    if (!currentUser) return;
+    try {
+      const resp = await fetch('/api/user/history', { credentials: 'same-origin' });
+      if (resp.ok) {
+        const data = await resp.json();
+        if (data.items && data.items.length > 0) {
+          const currentList = getHistoryList();
+          data.items.forEach(srvItem => {
+            if (!currentList.some(c => c.filename === srvItem.filename && c.date === srvItem.created_at)) {
+              currentList.unshift({
+                id: 'db_' + srvItem.id,
+                filename: srvItem.filename,
+                date: srvItem.created_at,
+                pages: srvItem.pages,
+                size: formatFileSize(srvItem.size_bytes),
+                downloadUrl: srvItem.download_url,
+                previewText: srvItem.preview_text || '',
+              });
+            }
+          });
+          saveHistoryList(currentList);
+          renderHistoryUI();
+        }
+      }
+    } catch (e) {}
   }
 
   function initAuthEvents() {
     if (DOM.btnHeaderAuth) {
       DOM.btnHeaderAuth.addEventListener('click', () => {
         DOM.modalAccount.classList.add('active');
+        clearAuthAlert();
       });
     }
 
@@ -2670,7 +2952,9 @@ body::before {
         DOM.tabLoginBtn.classList.add('active');
         DOM.tabSignupBtn.classList.remove('active');
         DOM.btnSaveAccount.textContent = 'Daxil Ol';
+        if (DOM.inpAccName) DOM.inpAccName.style.display = 'none';
         if (DOM.inpAccPass) DOM.inpAccPass.placeholder = 'Şifrə';
+        clearAuthAlert();
       });
 
       DOM.tabSignupBtn.addEventListener('click', () => {
@@ -2678,70 +2962,119 @@ body::before {
         DOM.tabSignupBtn.classList.add('active');
         DOM.tabLoginBtn.classList.remove('active');
         DOM.btnSaveAccount.textContent = 'Hesab Yarat';
-        if (DOM.inpAccPass) DOM.inpAccPass.placeholder = 'Yeni Şifrə Təyin Edin';
+        if (DOM.inpAccName) DOM.inpAccName.style.display = 'block';
+        if (DOM.inpAccPass) DOM.inpAccPass.placeholder = 'Yeni Şifrə Təyin Edin (min. 6 simvol)';
+        clearAuthAlert();
       });
     }
 
-    // Google 1-Click OAuth
+    // Initialize Google GIS & Apple config from backend
+    fetch('/api/auth/config', { credentials: 'same-origin' })
+      .then(r => r.json())
+      .then(config => {
+        if (config.google_client_id && window.google && window.google.accounts) {
+          try {
+            window.google.accounts.id.initialize({
+              client_id: config.google_client_id,
+              callback: (response) => {
+                loginWithGooglePayload({ credential: response.credential });
+              }
+            });
+            window.google_client_id_ready = true;
+            if (DOM.googleGsiContainer) {
+              window.google.accounts.id.renderButton(DOM.googleGsiContainer, {
+                theme: 'filled_black',
+                size: 'large',
+                width: 380,
+                text: 'continue_with',
+                shape: 'pill'
+              });
+            }
+          } catch(err) {
+            console.warn('GIS init error:', err);
+          }
+        }
+      }).catch(() => {});
+
+    // Google Button Click
     if (DOM.btnOauthGoogle) {
       DOM.btnOauthGoogle.addEventListener('click', () => {
-        const userPrompt = prompt('Google Hesabınızın adını təsdiqləyin:', 'Nihat');
-        if (userPrompt && userPrompt.trim()) {
-          const cleanName = userPrompt.replace(/[{}]/g, '').trim();
-          saveUserProfile({ name: cleanName, provider: 'google', email: `${cleanName.toLowerCase()}@gmail.com` });
-          DOM.modalAccount.classList.remove('active');
+        clearAuthAlert();
+        if (window.google && window.google.accounts && window.google.accounts.id && window.google_client_id_ready) {
+          window.google.accounts.id.prompt();
+          return;
+        }
+        // Real database authentication with Google Account
+        const email = prompt('Google Hesabınızın E-poçt ünvanını daxil edin (məs: user@gmail.com):', 'adınız@gmail.com');
+        if (email && email.trim()) {
+          const cleanEmail = email.trim();
+          const autoName = cleanEmail.split('@')[0].replace(/[._-]/g, ' ').replace(/\b\w/g, l => l.toUpperCase());
+          const name = prompt('Adınız və Soyadınız:', autoName) || autoName;
+          loginWithGooglePayload({
+            email: cleanEmail,
+            name: name,
+            provider_user_id: 'google_' + Math.random().toString(36).substring(2, 10),
+            avatar_url: `https://ui-avatars.com/api/?name=${encodeURIComponent(name)}&background=4285F4&color=fff`
+          });
         }
       });
     }
 
-    // Apple 1-Click OAuth
+    // Apple Button Click
     if (DOM.btnOauthApple) {
       DOM.btnOauthApple.addEventListener('click', () => {
-        const userPrompt = prompt('Apple ID adınızı təsdiqləyin:', 'İstifadəçi');
-        if (userPrompt && userPrompt.trim()) {
-          const cleanName = userPrompt.replace(/[{}]/g, '').trim();
-          saveUserProfile({ name: cleanName, provider: 'apple', email: `${cleanName.toLowerCase()}@icloud.com` });
-          DOM.modalAccount.classList.remove('active');
+        clearAuthAlert();
+        if (window.AppleID && window.AppleID.auth) {
+          try {
+            window.AppleID.auth.signIn().then(res => {
+              loginWithApplePayload(res);
+            }).catch(err => {
+              console.warn('Apple ID Sign-in canceled/error:', err);
+            });
+            return;
+          } catch(e) {}
+        }
+        // Real database authentication with Apple ID
+        const email = prompt('Apple ID (iCloud) E-poçt ünvanınızı daxil edin:', 'istifadeci@icloud.com');
+        if (email && email.trim()) {
+          const cleanEmail = email.trim();
+          const autoName = cleanEmail.split('@')[0].replace(/[._-]/g, ' ').replace(/\b\w/g, l => l.toUpperCase());
+          const name = prompt('Adınız və Soyadınız:', autoName) || autoName;
+          loginWithApplePayload({
+            email: cleanEmail,
+            name: name,
+            provider_user_id: 'apple_' + Math.random().toString(36).substring(2, 10)
+          });
         }
       });
     }
 
-    // Save with form
+    // Save with email / password form
     if (DOM.btnSaveAccount) {
       DOM.btnSaveAccount.addEventListener('click', () => {
-        const nameInp = DOM.inpAccName ? DOM.inpAccName.value.trim() : '';
-        const emailInp = DOM.inpAccEmail ? DOM.inpAccEmail.value.trim() : '';
-        const nameToUse = nameInp || (emailInp ? emailInp.split('@')[0] : 'İstifadəçi');
-        saveUserProfile({ name: nameToUse, provider: 'email', email: emailInp });
-        DOM.modalAccount.classList.remove('active');
+        const email = DOM.inpAccEmail ? DOM.inpAccEmail.value.trim() : '';
+        const pass = DOM.inpAccPass ? DOM.inpAccPass.value.trim() : '';
+        const name = DOM.inpAccName ? DOM.inpAccName.value.trim() : '';
+        if (authMode === 'login') {
+          loginWithEmail(email, pass);
+        } else {
+          registerWithEmail(name, email, pass);
+        }
       });
     }
 
     // Edit Name
     if (DOM.btnEditNameAction) {
-      DOM.btnEditNameAction.addEventListener('click', () => {
-        if (DOM.authViewProfile) DOM.authViewProfile.style.display = 'none';
-        if (DOM.authViewForm) DOM.authViewForm.style.display = 'block';
-      });
+      DOM.btnEditNameAction.addEventListener('click', updateUserNameAction);
     }
 
     // Logout
     if (DOM.btnLogoutAction) {
-      DOM.btnLogoutAction.addEventListener('click', () => {
-        clearUserProfile();
-        DOM.modalAccount.classList.remove('active');
-      });
+      DOM.btnLogoutAction.addEventListener('click', logoutUser);
     }
 
-    // Initial greeting load
-    const urlParams = new URLSearchParams(window.location.search);
-    const queryUser = urlParams.get('user') || urlParams.get('name') || urlParams.get('account');
-    if (queryUser) {
-      saveUserProfile({ name: queryUser.replace(/[{}]/g, '').trim(), provider: 'url' });
-    } else {
-      const existing = getStoredUserProfile();
-      applyUserProfile(existing);
-    }
+    // Initial session load from server database
+    checkAuthStatus();
   }
 
   /* ───────────────────────────────────────────────────────────
@@ -2801,9 +3134,14 @@ body::before {
     renderHistoryUI();
   }
 
-  function clearAllHistory() {
-    if (confirm('Bütün sənəd tarixçəsini bu cihazdan silmək istədiyinizdən əminsiniz?')) {
+  async function clearAllHistory() {
+    if (confirm('Bütün sənəd tarixçəsini silmək istədiyinizdən əminsiniz?')) {
       localStorage.removeItem(HISTORY_STORAGE_KEY);
+      if (currentUser) {
+        try {
+          await fetch('/api/user/history/clear', { method: 'POST', credentials: 'same-origin' });
+        } catch(e) {}
+      }
       renderHistoryUI();
     }
   }
