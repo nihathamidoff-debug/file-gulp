@@ -2067,7 +2067,7 @@ body::before {
 
   <!-- TOP APP HEADER (Yalnız Loqo və 3 xətli menyu düyməsi) -->
   <header class="top-header">
-    <a href="#" class="brand-wrapper">
+    <a href="#" class="brand-wrapper" id="brand-logo-link">
       <div class="brand-mascot-icon">
         <svg width="36" height="36" viewBox="0 0 100 100" fill="none">
           <rect x="15" y="15" width="70" height="70" rx="24" fill="#ff7527"/>
@@ -2452,57 +2452,35 @@ body::before {
     <!-- Auth Forms (when guest / logging in) -->
     <div id="auth-view-form">
       <h3 class="modal-header-title" id="auth-modal-main-title">Hesaba Giriş / Qeydiyyat</h3>
-      <p class="modal-desc" style="margin-bottom: 16px;">Google, Apple və ya e-poçt ilə daxil olaraq sənədlərinizi və tarixçənizi bazada saxlayın:</p>
+      <p class="modal-desc" style="margin-bottom: 16px;">Signup to our web data to save your files to history</p>
 
       <!-- Alert Notification inside Modal -->
       <div id="auth-form-alert" class="auth-alert-box error" style="display: none;"></div>
 
-      <!-- Social 1-Click OAuth Buttons -->
-      <div class="social-auth-buttons">
-        <div id="google-gsi-container" style="display: flex; justify-content: center; margin-bottom: 4px;"></div>
-        <button class="btn-social-oauth" id="btn-oauth-google" type="button">
-          <svg width="20" height="20" viewBox="0 0 24 24">
-            <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
-            <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
-            <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"/>
-            <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"/>
-          </svg>
-          Google ilə Daxil Ol
-        </button>
-        <button class="btn-social-oauth" id="btn-oauth-apple" type="button">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
-            <path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.97 6.37c.62-.75 1.04-1.8 0.92-2.85-.9.04-1.99.6-2.63 1.35-.57.65-.98 1.71-.85 2.72 1.01.08 2.03-.51 2.56-1.22z"/>
-          </svg>
-          Apple ilə Daxil Ol
-        </button>
-      </div>
-
-      <div class="auth-divider"><span>və ya e-poçt ilə</span></div>
-
-      <!-- Tabs: Daxil Ol / Qeydiyyat -->
+      <!-- Tabs: Qeydiyyat / Daxil Ol (Qeydiyyat default active) -->
       <div class="auth-tabs-row">
-        <button class="auth-tab active" id="tab-login-btn" type="button">Daxil Ol</button>
-        <button class="auth-tab" id="tab-signup-btn" type="button">Qeydiyyat</button>
+        <button class="auth-tab active" id="tab-signup-btn" type="button">Qeydiyyat</button>
+        <button class="auth-tab" id="tab-login-btn" type="button">Daxil Ol</button>
       </div>
 
-      <input type="text" class="modal-input-field" placeholder="Adınız və Soyadınız" id="inp-acc-name" style="display: none;" />
+      <input type="text" class="modal-input-field" placeholder="Adınız və Soyadınız" id="inp-acc-name" style="display: block;" />
       <input type="email" class="modal-input-field" placeholder="E-poçt ünvanı" id="inp-acc-email" />
-      <input type="password" class="modal-input-field" placeholder="Şifrə" id="inp-acc-pass" />
-      <button class="btn-modal-action" id="btn-save-account">Daxil Ol</button>
+      <input type="password" class="modal-input-field" placeholder="Şifrə (minimum 6 simvol)" id="inp-acc-pass" />
+      <button class="btn-modal-action" id="btn-save-account">Hesab Yarat</button>
     </div>
   </div>
 </div>
 
 
-<!-- 2. Modal: Yükləmələrim & Tarixçə (Dynamic per Device) -->
+<!-- 2. Modal: Yükləmələrim & Tarixçə -->
 <div class="modal-layer" id="modal-uploads">
   <div class="modal-content-card" style="max-width: 580px;">
     <button class="modal-close-btn" data-close="modal-uploads">✕</button>
     <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
       <h3 class="modal-header-title" style="margin-bottom: 0;">Yükləmələrim &amp; Tarixçə</h3>
-      <span style="font-size: 0.78rem; color: #38bdf8;" id="history-device-label">Bu Cihaz</span>
+      <span style="font-size: 0.78rem; color: #38bdf8;" id="history-device-label">Tarixçə</span>
     </div>
-    <p class="modal-desc" style="margin-bottom: 18px;">Bu brauzerdə tərcümə edilmiş son sənədlər:</p>
+    <p class="modal-desc" style="margin-bottom: 18px;">Tərcümə edilmiş son sənədlər:</p>
     
     <div id="history-list-container" style="max-height: 48vh; overflow-y: auto;">
       <!-- Dynamic history items rendered by JS -->
@@ -2668,7 +2646,7 @@ body::before {
      1. AUTHENTICATION & PROFILE SYSTEM (Google, Apple, Email)
      Real SQLite Database & Starlette Backend Auth
   ─────────────────────────────────────────────────────────── */
-  let authMode = 'login'; // 'login' or 'signup'
+  let authMode = 'signup'; // 'signup' or 'login'
   let currentUser = null;
 
   function showAuthAlert(msg, isSuccess = false) {
@@ -2737,7 +2715,14 @@ body::before {
       }
       if (DOM.authViewProfile) DOM.authViewProfile.style.display = 'none';
       if (DOM.authViewForm) DOM.authViewForm.style.display = 'block';
-      if (DOM.inpAccName) DOM.inpAccName.value = '';
+      authMode = 'signup';
+      if (DOM.tabSignupBtn) DOM.tabSignupBtn.classList.add('active');
+      if (DOM.tabLoginBtn) DOM.tabLoginBtn.classList.remove('active');
+      if (DOM.btnSaveAccount) DOM.btnSaveAccount.textContent = 'Hesab Yarat';
+      if (DOM.inpAccName) {
+        DOM.inpAccName.value = '';
+        DOM.inpAccName.style.display = 'block';
+      }
       if (DOM.inpAccEmail) DOM.inpAccEmail.value = '';
       if (DOM.inpAccPass) DOM.inpAccPass.value = '';
       clearAuthAlert();
@@ -3044,6 +3029,44 @@ body::before {
       });
     }
 
+    // Enter key navigation across input boxes
+    if (DOM.inpAccName) {
+      DOM.inpAccName.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          if (DOM.inpAccEmail) DOM.inpAccEmail.focus();
+        }
+      });
+    }
+
+    if (DOM.inpAccEmail) {
+      DOM.inpAccEmail.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          if (DOM.inpAccPass) DOM.inpAccPass.focus();
+        }
+      });
+    }
+
+    if (DOM.inpAccPass) {
+      DOM.inpAccPass.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          if (DOM.btnSaveAccount) DOM.btnSaveAccount.click();
+        }
+      });
+    }
+
+    // Reset to stage 1 when top-left logo or brand name is clicked
+    const brandLogo = document.getElementById('brand-logo-link') || document.querySelector('.brand-wrapper');
+    if (brandLogo) {
+      brandLogo.addEventListener('click', (e) => {
+        e.preventDefault();
+        resetToStage1();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      });
+    }
+
     // Save with email / password form
     if (DOM.btnSaveAccount) {
       DOM.btnSaveAccount.addEventListener('click', () => {
@@ -3151,7 +3174,7 @@ body::before {
           <span style="font-size:2.4rem; opacity:0.85;">📂</span>
           <div>
             <div style="font-weight:700; color:#e2e8f0; margin-bottom:4px;">Hələ heç bir sənəd tərcümə olunmayıb</div>
-            <div style="font-size:0.82rem; color:#64748b;">Bu cihazda tərcümə etdiyiniz sənədlər burada avtomatik saxlanılacaq.</div>
+            <div style="font-size:0.82rem; color:#64748b;">Tərcümə etdiyiniz sənədlər burada avtomatik saxlanılacaq.</div>
           </div>
         </div>
       `;
