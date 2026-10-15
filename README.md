@@ -1,82 +1,123 @@
-# Academic PDF Translator
+# FileGulp — Academic Document Translator
 
-An academic PDF translator focused on producing accurate, natural Azerbaijani translations of legal and academic documents.
+FileGulp translates academic and legal PDF and DOCX documents into Azerbaijani. It extracts document structure, translates text in manageable chunks with Google Gemini, and exports the result as a downloadable DOCX file.
 
-## PDF Text Extraction (Step 2)
+The project includes a Streamlit interface for translation and a separate web application with an account system and saved translation history.
 
-The PDF parser module (`src/pdf_parser.py`) extracts text page-by-page from text-based PDF documents while preserving page boundaries and original page ordering.
+## Features
 
-### Current Limitation
-- **Scanned PDFs**: Scanned or image-based PDFs require Optical Character Recognition (OCR), which is not yet implemented. Pages containing purely scanned images will be reported as having no extractable text.
+- **PDF and DOCX ingestion** with a shared document representation and source-order tracking.
+- **Structure-aware processing** that handles DOCX paragraphs and tables, with support for associating footnotes with their source paragraphs.
+- **Chunked translation** with consistent legal terminology, configurable model fallback, rate limiting, and retry handling.
+- **DOCX export** in translated-only or original-and-translation formats.
+- **Two interfaces:** a lightweight Streamlit app and a FileGulp web UI served by Starlette.
+- **Web accounts and history:** email/password registration and login, plus account-linked translation history in SQLite.
+- **Automated tests** for document parsing, chunking, translation behavior, export, authentication, and web application flows.
 
-## Structured Content Preparation (Step 3)
+## Requirements
 
-The content preparation module (`src/content_preparation.py`) takes the structured dictionary output from the PDF parser and prepares it for translation pipelines:
-- **Paragraph Segmentation**: Segments extracted page text using blank lines (`\n\s*\n`) as conservative paragraph separators.
-- **Documented Fallback**: If a page contains text without blank lines, the text is treated as a continuous paragraph block rather than being fragmented sentence-by-sentence.
-- **Provenance & Order**: Assigns stable, sequential paragraph IDs (`paragraph_id`) across the document while preserving page numbers and source page references (`source_page`).
-- **Safety**: Rejects failed extractions, validates input structures, and ensures non-empty text is preserved.
+- Python 3.11 or newer
+- A Google Gemini API key to translate documents
 
-## Unified Document Ingestion (PDF & DOCX)
+## Quick start
 
-The document ingestion layer (`src/document_ingestion.py`) provides unified format dispatching:
-- **Format Routing**: Automatically routes `.pdf` files to the PDF parser and `.docx` files to the DOCX parser (`src/docx_parser.py`).
-- **Common Structured Representation**: Both formats output an identical dictionary structure with document metadata, sequential paragraph IDs, original text, and source provenance.
-- **DOCX Tables & Footnotes**:
-  - Tables are parsed in exact document reading order between surrounding paragraphs, with cell contents cleanly preserved row by row.
-  - Footnote definitions from `word/footnotes.xml` are parsed and associated directly with their referencing paragraphs and exposed in the document metadata.
-- **DOCX Limitations**: DOCX documents are flow-based without pre-rendered page boundaries (`page_count` is `None`). Floating text boxes, comments, and tracked changes are not extracted.
+Create and activate a virtual environment, then install the dependencies.
 
-## Web Server & Authentication System
+### Windows (PowerShell)
 
-FileGulp includes a modern web server (`server.py`) and UI (`filegulp_ui.html`) with real, database-backed authentication:
-- **Authentication Providers**: Google Sign-In (OAuth 2.0 / Google Identity Services), Apple Sign-In, and Email/Password with PBKDF2-HMAC-SHA256 password hashing.
-- **SQLite Database**: Persists user profiles (`users` table), active sessions with secure tokens (`sessions` table), and document translation history (`user_history` table) located at `data/filegulp.db`.
-- **Run the Web Server**:
-  ```bash
-  python server.py
-  ```
-  Then navigate to `http://localhost:8000` in your web browser.
+```powershell
+py -3.11 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+```
 
-## Project Setup
+### macOS / Linux
 
-1. **Create a virtual environment:**
-   ```bash
-   python -m venv venv
-   ```
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+```
 
-2. **Activate the virtual environment:**
-   - Windows:
-     ```bash
-     .\venv\Scripts\activate
-     ```
-   - macOS/Linux:
-     ```bash
-     source venv/bin/activate
-     ```
+Set the API key in your shell before starting the app:
 
-3. **Install dependencies:**
-   ```bash
-   pip install -r requirements.txt
-   ```
+```powershell
+# Windows PowerShell
+$env:GEMINI_API_KEY = "your-gemini-api-key"
+```
 
-4. **Run the application:**
-   - Web Server:
-     ```bash
-     python server.py
-     ```
-   - Streamlit interface:
-     ```bash
-     streamlit run streamlit_app.py
-     ```
-   - CLI foundation status check:
-     ```bash
-     python app.py
-     ```
+```bash
+# macOS / Linux
+export GEMINI_API_KEY="your-gemini-api-key"
+```
 
-5. **Run the tests:**
-   ```bash
-   pytest
-   ```
+For local development, you can instead put `GEMINI_API_KEY=your-gemini-api-key` in a `.env` file in the project root. Keep `.env` private; it is excluded from Git.
 
+## Run the application
 
+### FileGulp web application
+
+```bash
+python server.py
+```
+
+Open [http://localhost:8000](http://localhost:8000). The web UI supports document translation, email/password accounts, and saved history for signed-in users.
+
+### Streamlit application
+
+```bash
+streamlit run streamlit_app.py
+```
+
+Open the local URL printed by Streamlit. The API key can be supplied through `GEMINI_API_KEY` or entered in the app.
+
+### Command-line document inspection
+
+The CLI extracts and prints document text; it does not perform translation.
+
+```bash
+python app.py samples/sample.pdf
+python app.py samples/sample.docx
+```
+
+## Run tests
+
+```bash
+python -m pytest
+```
+
+The test suite uses mocked translation calls where appropriate; running tests should not require a live Gemini API key.
+
+## Project layout
+
+```text
+.
+├── app.py                  # CLI document-ingestion entry point
+├── filegulp_ui.html        # FileGulp browser interface
+├── server.py               # Starlette web server and API routes
+├── streamlit_app.py        # Streamlit translation interface and pipeline
+├── src/
+│   ├── auth.py             # Authentication and account-history handlers
+│   ├── chunker.py          # Text chunking for translation
+│   ├── content_preparation.py
+│   ├── database.py         # SQLite account and history storage
+│   ├── document_ingestion.py
+│   ├── docx_parser.py
+│   ├── exporter.py         # Translated DOCX generation
+│   ├── pdf_parser.py
+│   └── translator.py       # Gemini translation and resilience logic
+├── samples/                # Example PDF/DOCX documents
+└── tests/                  # Automated tests
+```
+
+## Limitations
+
+- **Scanned PDFs:** OCR is not implemented. Image-only pages do not contain extractable text and cannot currently be translated.
+- **DOCX pagination:** DOCX files are flow-based, so page boundaries are not available from document ingestion.
+- **DOCX features:** Floating text boxes, comments, and tracked changes are not extracted.
+- **Translation quality:** Review translations—especially legal or other high-stakes material—before relying on them.
+- **Credentials and documents:** Keep API keys private and only upload documents you are authorized to process.
+
+## Deployment
+
+A `Dockerfile` is provided for containerized deployment. It starts the Starlette web application on port `7860`. Configure `GEMINI_API_KEY` in the deployment environment; do not bake secrets into the image.
